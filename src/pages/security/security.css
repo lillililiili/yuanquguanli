@@ -1,0 +1,57 @@
+/* P10 智慧安防 */
+.sec-page { grid-template-rows: auto minmax(490px, 1fr); height: 100%; }
+.sec-page .sec-kpis { grid-template-columns: repeat(5, 1fr); }
+.sec-kpi { font: inherit; text-align: left; border: 0; color: inherit; min-width: 0; }
+.sec-kpi:disabled { cursor: default; transform: none; }
+.sec-main { display: grid; grid-template-columns: 1fr 360px; gap: 14px; min-height: 0; }
+.sec-side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.sec-algos { flex: 1 1 55%; min-height: 0; }
+.sec-latest { flex: 1 1 45%; min-height: 0; }
+.sec-wall .card-h .inp { width: 150px; padding-block: 4px; font-size: 12.5px; }
+.sec-turn { gap: 6px; font-size: 13px; white-space: nowrap; }
+.sec-algos .card-h .muted { font-size: 12px; }
+.sec-grid { display: grid; grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); gap: 8px; height: 100%; }
+.sec-feed { position: relative; overflow: hidden; border-radius: 7px; background: #173337; color: #fff; min-height: 0; }
+.sec-feed.alarm { outline: 2px solid #e5484d; }
+.sec-feed.big { aspect-ratio: 16 / 9; background: #0b1619; }
+.sec-feed video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sec-feed video[hidden] { display: none; }
+.sec-feed.big video { object-fit: contain; }
+.sec-feed > button { position: absolute; inset: 0; width: 100%; border: 0; background: none; cursor: pointer; outline-offset: -3px; }
+.sec-note { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #b9d0d1; font-size: 13px; }
+.sec-top, .sec-bottom { position: absolute; inset-inline: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 9px; font-size: 12px; text-shadow: 0 1px 3px #001818c9; }
+.sec-top { top: 0; background: linear-gradient(#01212c9e, transparent); }
+.sec-bottom { bottom: 0; font-size: 13px; background: linear-gradient(transparent, #061a24c4); }
+.sec-top span:first-child, .sec-bottom span:first-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sec-bottom .tag.red { background: #d83f47; color: #fff; text-shadow: none; flex: none; }
+.sec-algo { padding: 7px 0; border-bottom: 1px dashed var(--line); font-size: 13px; }
+.sec-algo.off b, .sec-algo.off .sec-rate { opacity: .5; }
+.sec-algo .muted { font-size: 12px; margin: 2px 0 4px; }
+.sec-rate { color: var(--sg-600); font-weight: 700; }
+.sec-row { display: grid; grid-template-columns: 56px auto 1fr; align-items: center; gap: 8px; width: 100%; padding: 6px 0; border: 0; border-bottom: 1px dashed var(--line2); background: none; font: inherit; font-size: 12.5px; color: inherit; text-align: left; cursor: pointer; }
+.sec-row:hover { background: var(--sg-50); }
+.sec-row > :last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right; }
+.sec-dialog { display: flex; flex-direction: column; height: min(620px, 70vh); }
+.sec-dialog .fbar > select { min-width: 0; }
+.sec-kv { gap: 9px 16px; }
+.sec-kv b { font-weight: 500; overflow-wrap: anywhere; }
+.sec-photo { position: relative; margin-bottom: 14px; }
+.sec-photo img { display: block; width: 100%; border-radius: 7px; }
+.sec-photo i { position: absolute; border: 2px solid #ffc53d; border-radius: 2px; }
+.sec-facts { flex-wrap: wrap; gap: 6px 22px; margin-top: 12px; font-size: 13px; }
+.sec-facts i { font-style: normal; color: var(--t3); margin-right: 8px; }
+.sec-shot { display: flex; align-items: center; gap: 8px; margin-right: auto; font-size: 13px; color: var(--sg-600); }
+.sec-shot img { height: 34px; border-radius: 4px; }
+.sec-form { display: grid; grid-template-columns: 120px 1fr; gap: 0 14px; }
+.sec-form .inp { width: 100%; }
+.sec-pick { margin: 14px 0 8px; }
+.sec-pick > :last-child { margin-left: auto; }
+.sec-cameras { height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 4px 12px; }
+.sec-cameras label { display: grid; grid-template-columns: 16px 1fr 1fr; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line2); font-size: 13px; cursor: pointer; }
+.sec-cameras input { width: 16px; height: 16px; accent-color: var(--sg-600); margin: 0; }
+.sec-error { color: #cf3a40; margin: 10px 0 0; font-size: 13px; }
+@media (max-width: 1500px) {
+  .sec-main { grid-template-columns: 1fr 320px; }
+  .sec-kpi { gap: 10px; padding: 12px; }
+  .sec-kpi .ic { width: 44px; height: 44px; }
+}
