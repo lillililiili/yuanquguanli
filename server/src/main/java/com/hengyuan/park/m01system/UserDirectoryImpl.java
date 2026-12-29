@@ -2,6 +2,8 @@ package com.hengyuan.park.m01system;
 
 import com.hengyuan.park.common.contract.UserDirectory;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -24,6 +26,11 @@ class UserDirectoryImpl implements UserDirectory {
           SELECT 1 FROM role_permissions p WHERE p.role_id = u.role_id AND p.permission_code = #{permission})
         ORDER BY u.real_name, u.id""")
     List<UserBrief> withPermission(@Param("permission") String permission);
+
+    record Account(Long id, String username) {}
+
+    @Select("SELECT id, username FROM users WHERE deleted_at IS NULL")
+    List<Account> accounts();
   }
 
   private final Query query;
@@ -40,5 +47,10 @@ class UserDirectoryImpl implements UserDirectory {
   @Override
   public List<UserBrief> withPermission(String permission) {
     return query.withPermission(permission);
+  }
+
+  @Override
+  public Map<Long, String> usernames() {
+    return query.accounts().stream().collect(Collectors.toMap(Query.Account::id, Query.Account::username));
   }
 }

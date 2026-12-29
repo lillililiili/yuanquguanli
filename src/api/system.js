@@ -1,5 +1,5 @@
 // M01 账号与系统
-import { get, post, put, del, download } from './request'
+import { get, post, put, del, download, postForm } from './request'
 
 export const login = (body) => post('/auth/login', body)
 export const logout = () => post('/auth/logout')
@@ -32,5 +32,16 @@ export const exportOperationLogs = (params) => download('/operation-logs/export'
 
 export const getSettings = () => get('/settings')
 export const saveSettings = (body) => put('/settings', body)
+/** 基础资料：每张表现在有几条 */
+export const listBaseData = () => get('/base-data')
+export const exportBaseData = () => download('/base-data/export')
+/** dryRun 只检查，不写库 */
+export const importBaseData = (file, dryRun) => {
+  const form = new FormData()
+  form.append('file', file)
+  form.append('dryRun', dryRun)
+  return postForm('/base-data/import', form)
+}
+
 /** 园区名称，登录了就能取 */
 export const basicSettings = () => get('/settings/basic')

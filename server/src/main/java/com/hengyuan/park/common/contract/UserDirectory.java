@@ -1,6 +1,7 @@
 package com.hengyuan.park.common.contract;
 
 import java.util.List;
+import java.util.Map;
 
 /** 查人。M01 提供。 */
 public interface UserDirectory {
@@ -11,4 +12,7 @@ public interface UserDirectory {
 
   /** 有某项权限、账号启用的人，按姓名排。 */
   List<UserBrief> withPermission(String permission);
+
+  /** 全部账号，不含删掉的：编号 → 账号。 */
+  Map<Long, String> usernames();
 }
