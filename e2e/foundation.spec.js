@@ -104,8 +104,7 @@ test('手机上登录后直接进“我的工单”，按手机宽度显示', as
   await page.goto('/')
   await login(page, 'maintainer', DEV_PASSWORD)
   await expect(page.locator('.app.route-mobile')).toBeVisible()
-  // 旧的假页面本身比手机宽，先只看页头。C 线做好 P14 后删掉下面这一行
-  await page.addStyleTag({ content: '.main { display: none }' })
+  await expect(page.getByText('没有要处理的工单')).toBeVisible()
   expect(await page.evaluate(() => [innerWidth, document.documentElement.scrollWidth])).toEqual([390, 390])
   if (process.env.SHOTS) await page.screenshot({ path: 'test-results/shot-phone.png' })
   await context.close()

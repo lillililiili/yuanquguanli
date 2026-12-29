@@ -37,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 class WorkOrderService {
   private static final Map<String, String> SORTABLE = Map.of("createdAt", "created_at", "completedAt", "completed_at",
       "orderNo", "order_no");
+  private static final List<Status> OPEN = List.of(Status.PENDING_ACCEPT, Status.PROCESSING);
   private final OrderMapper orders;
   private final LogMapper logs;
   private final OrderBook book;
@@ -107,9 +108,11 @@ class WorkOrderService {
     }).toList();
   }
 
-  PageResult<OrderView> mine(Status status, PageQuery q) {
+  /** open 为真只要没结束的，为假只要结束了的。 */
+  PageResult<OrderView> mine(Status status, Boolean open, PageQuery q) {
     Page<Order> page = q.toPage(SORTABLE, "-createdAt");
-    orders.selectPage(page, Wrappers.<Order>query().eq("assignee_id", Auth.user().id()).eq(status != null, "status", status));
+    orders.selectPage(page, Wrappers.<Order>query().eq("assignee_id", Auth.user().id()).eq(status != null, "status", status)
+        .in(Boolean.TRUE.equals(open), "status", OPEN).notIn(Boolean.FALSE.equals(open), "status", OPEN));
     return PageResult.of(page, OrderView::new);
   }
 

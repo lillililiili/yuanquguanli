@@ -137,10 +137,10 @@ final class Views {
   // ———— 参数 ————
 
   /** 列表、统计、导出共用。日期时间包含开始，不包含结束。 */
-  record EventFilter(String keyword, Status status, Scope scope, Category category, Level level, Long buildingId,
+  record EventFilter(String keyword, Status status, Scope scope, Category category, Level level, Long buildingId, Long deviceId,
       OffsetDateTime startAt, OffsetDateTime endAt, CloseType closeType) {
     EventFilter withoutStatus() {
-      return new EventFilter(keyword, null, scope, category, level, buildingId, startAt, endAt, closeType);
+      return new EventFilter(keyword, null, scope, category, level, buildingId, deviceId, startAt, endAt, closeType);
     }
   }
 
