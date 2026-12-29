@@ -174,5 +174,8 @@ final class Entities {
   }
 
   @Mapper
-  interface OperationLogMapper extends BaseMapper<OperationLog> {}
+  interface OperationLogMapper extends BaseMapper<OperationLog> {
+    @Select("SELECT coalesce(max(id), 0) FROM operation_logs")
+    long lastId();
+  }
 }
