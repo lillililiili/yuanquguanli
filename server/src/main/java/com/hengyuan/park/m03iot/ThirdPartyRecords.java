@@ -77,7 +77,7 @@ class ThirdPartyRecords {
     }
   }
 
-  private static String text(JsonNode i, String field) {
+  static String text(JsonNode i, String field) {
     return text(i, field, 200);
   }
 

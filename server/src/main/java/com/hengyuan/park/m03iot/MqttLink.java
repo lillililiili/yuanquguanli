@@ -30,7 +30,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnExpression("!'${park.mqtt.url:}'.isBlank()")
 class MqttLink {
   private static final Logger log = LoggerFactory.getLogger(MqttLink.class);
-  private static final String[] TOPICS = {"readings", "acks", "passages", "recognitions", "forecasts", "strategies"};
+  private static final String[] TOPICS = {"readings", "acks", "passages", "recognitions", "forecasts", "strategies", "diagnoses"};
   private final Mqtt5AsyncClient client;
   private final MqttProperties props;
   private final GatewayMessages messages;

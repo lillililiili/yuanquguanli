@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.hengyuan.park.common.contract.DeviceDiagnosed;
 import com.hengyuan.park.common.db.SoftDeleteEntity;
 import com.hengyuan.park.m02asset.AssetCodes.DeviceCategory;
 import com.hengyuan.park.m02asset.AssetCodes.DisplayStatus;
@@ -39,6 +40,9 @@ interface DeviceMapper extends BaseMapper<Device> {
     public Boolean isKey;
     public Boolean controllable;
     @TableField(updateStrategy = FieldStrategy.ALWAYS) public LocalDate commissionedOn;
+    /** 诊断模型给的，这里只读，由 setHealth 写。 */
+    @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER) public String healthNote;
+    @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER) public OffsetDateTime healthScoredAt;
   }
 
   record Filter(String keyword, DeviceCategory category, String subsystemCode, Long buildingId, Long floorId,
@@ -91,12 +95,12 @@ interface DeviceMapper extends BaseMapper<Device> {
   Stats stats();
 
   record KeyDevice(Long id, String assetNo, String name, DeviceCategory category, String buildingName, String floorName,
-      String roomName, DisplayStatus displayStatus, int abnormalCount) {}
+      String roomName, DisplayStatus displayStatus, int abnormalCount, String healthNote, OffsetDateTime healthScoredAt) {}
 
   @Select("""
       SELECT v.device_id AS id, v.asset_no, v.name, v.category, v.building_name, v.floor_name, v.room_name, v.display_status,
-        (SELECT count(*)::int FROM v_point_abnormal a WHERE a.device_id = v.device_id) AS abnormal_count
-      FROM v_device_state v WHERE v.is_key ORDER BY v.asset_no LIMIT 500""")
+        (SELECT count(*)::int FROM v_point_abnormal a WHERE a.device_id = v.device_id) AS abnormal_count, d.health_note, d.health_scored_at
+      FROM v_device_state v JOIN devices d ON d.id = v.device_id WHERE v.is_key ORDER BY v.asset_no LIMIT 500""")
   List<KeyDevice> keyDevices();
 
   @Select("SELECT id FROM subsystems WHERE code = #{code} AND enabled")
@@ -107,6 +111,12 @@ interface DeviceMapper extends BaseMapper<Device> {
 
   @Update("UPDATE devices SET rated_params = #{json,jdbcType=VARCHAR}::jsonb WHERE id = #{id}")
   int setRatedParams(@Param("id") long id, @Param("json") String json);
+
+  /** 只留最新的，晚到的旧结果不要。 */
+  @Update("""
+      UPDATE devices SET health_score = round(#{d.healthScore}, 1), health_note = #{d.conclusion,jdbcType=VARCHAR}, health_scored_at = #{d.diagnosedAt}
+      WHERE id = #{d.deviceId} AND deleted_at IS NULL AND (health_scored_at IS NULL OR health_scored_at < #{d.diagnosedAt})""")
+  int setHealth(@Param("d") DeviceDiagnosed d);
 
   @Select("SELECT * FROM devices WHERE id = #{id} AND deleted_at IS NULL FOR UPDATE")
   Device lock(@Param("id") long id);

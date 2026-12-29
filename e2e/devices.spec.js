@@ -66,6 +66,7 @@ test('新增、修改、配测点、停用，刷新后还在', async ({ page }) 
   await box.getByLabel('第 1 行网关里的地址').fill('E2E-FAN-1.current_a')
   await box.getByRole('button', { name: '保存' }).click()
   box = page.getByRole('dialog', { name: '地下室排风机' })
+  await expect(box.locator('.dv-facts > div', { hasText: '健康度' })).toHaveText('健康度—') // 还没有模型打过分
   await expect(box.getByRole('row', { name: /电流/ })).toContainText('≤ 12 A')
 
   await box.getByRole('button', { name: '修改' }).click()

@@ -54,6 +54,7 @@ class GatewayMessages {
         case "recognitions" -> records.recognitions(g.code, m.path("items"));
         case "forecasts" -> models.forecasts(g.code, m.path("items"));
         case "strategies" -> models.strategies(g.code, m.path("items"));
+        case "diagnoses" -> models.diagnoses(g.code, m.path("items"));
         default -> log.warn("不认识的主题：{}", topic);
       }
       return true;

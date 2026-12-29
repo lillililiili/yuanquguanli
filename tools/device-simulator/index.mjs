@@ -28,7 +28,7 @@ const round = (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)
 
 /**
  * @param history 启动时补发过去几小时的数据
- * @param models 扮演算法服务，每 10 分钟报一次负荷预测和离园预测，超上限再报一个削峰方案
+ * @param models 扮演算法服务，每 10 分钟报一次负荷预测、离园预测和重点设备的健康度，超上限再报一个削峰方案
  * @param passages 登记过的人和车按每天的点过闸，今天的从零点补起；每半分钟造一条识别结果
  * @returns 可以在测试里直接控制的对象，方法和网页接口一样
  */
@@ -199,6 +199,16 @@ export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = '
     })
   }
 
+  /** 给重点设备打分。有读数超出正常范围的打 60 分，写一句话；其他的 90 分上下 */
+  async function diagnose(now = Date.now()) {
+    const keys = rows(database, `SELECT d.point_code, string_agg(a.name, '、') AS off FROM devices d LEFT JOIN v_point_abnormal a ON a.device_id = d.id
+      WHERE d.is_key AND d.deleted_at IS NULL AND d.point_code IS NOT NULL GROUP BY d.id ORDER BY d.id`)
+    const items = keys.map(({ point_code: pointCode, off }) => ({
+      pointCode, diagnosedAt: iso(now), healthScore: off ? 60 : round(88 + 10 * noise(pointCode, Math.floor(now / DAY))), conclusion: off ? off + '不正常，去现场检查' : undefined,
+    }))
+    if (items.length) await publish('GW-MODEL', 'diagnoses', { messageNo: randomUUID(), items })
+  }
+
   /** 补发过去的数据：供配电和电表每分钟一条，其他每半小时一条。攒成大包发，免得消息太多把队列挤满 */
   async function sendHistory(hours) {
     const end = Math.floor(Date.now() / MIN) * MIN
@@ -224,6 +234,7 @@ export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = '
     passage,
     recognition,
     forecast,
+    diagnose,
     /** 把一个测点固定成某个值。value 传 null 表示测不到，传 undefined 恢复 */
     async set(address, value) {
       const p = points.find((x) => x.address === address)
@@ -258,6 +269,7 @@ export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = '
     '/recognition': recognition,
     '/tick': () => tick(),
     '/forecast': () => forecast(),
+    '/diagnose': () => diagnose(),
   }
   const server = port === null ? null : createServer(async (req, res) => {
     const reply = (code, body) => res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(body))
@@ -287,7 +299,7 @@ export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = '
   }
   if (history) await sendHistory(history)
   if (models) {
-    const run = () => forecast().catch((e) => log('预测出错：' + e.message))
+    const run = () => forecast().then(() => diagnose()).catch((e) => log('算法服务出错：' + e.message))
     await run()
     timers.push(setInterval(run, 10 * MIN))
   }
