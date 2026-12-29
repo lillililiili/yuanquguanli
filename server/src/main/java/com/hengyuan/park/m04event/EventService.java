@@ -337,9 +337,14 @@ class EventService implements EventFlow, EventDirectory {
     return detail(e);
   }
 
-  private UserBrief handler(long id) {
-    return users.withPermission(Permission.EVENT_VIEW).stream()
-        .filter(u -> u.id() == id && HANDLER_ROLES.contains(u.roleCode())).findFirst()
+  @Override
+  public List<UserBrief> handlers() {
+    return users.withPermission(Permission.EVENT_VIEW).stream().filter(u -> HANDLER_ROLES.contains(u.roleCode())).toList();
+  }
+
+  @Override
+  public UserBrief handler(long id) {
+    return handlers().stream().filter(u -> u.id() == id).findFirst()
         .orElseThrow(() -> BizException.field("assigneeId", "只能派给在岗的运维人员或安保人员"));
   }
 
