@@ -144,6 +144,9 @@ final class Tables {
         ORDER BY measured_at""")
     List<QualityRow> quality(@Param("node") long node, @Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
 
+    @Select("SELECT max(load_kw) FROM power_minutely WHERE minute_at >= #{from} AND minute_at < #{to}")
+    BigDecimal maxLoad(@Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
+
     /** @param sign 1 放电，-1 充电 */
     @Select("""
         SELECT count(kw)::int AS measured, count(*) FILTER (WHERE kw * #{sign} >= 0.05)::int AS matched,

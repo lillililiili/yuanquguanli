@@ -16,12 +16,15 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -40,13 +43,16 @@ class PowerCollector {
   private final JsonMapper json;
   private final PushHub push;
   private final TransactionTemplate tx;
+  private final ApplicationEventPublisher events;
 
-  PowerCollector(NodeMapper nodes, RollupMapper rollup, JsonMapper json, PushHub push, TransactionTemplate tx) {
+  PowerCollector(NodeMapper nodes, RollupMapper rollup, JsonMapper json, PushHub push, TransactionTemplate tx,
+      ApplicationEventPublisher events) {
     this.nodes = nodes;
     this.rollup = rollup;
     this.json = json;
     this.push = push;
     this.tx = tx;
+    this.events = events;
   }
 
   record Part(BigDecimal v, DataQuality q) {}
@@ -55,27 +61,33 @@ class PowerCollector {
   @EventListener
   void on(ReadingsReceived e) {
     try {
-      tx.executeWithoutResult(s -> collect(e.items()));
+      List<LoadMeasured> loads = tx.execute(s -> collect(e.items()));
+      loads.forEach(events::publishEvent);
     } catch (RuntimeException ex) {
       log.error("供配电汇总没做成，这批 {} 条读数没算进去", e.items().size(), ex);
     }
   }
 
-  private void collect(List<Reading> items) {
+  /** 返回这批算出来的园区负荷，不含补传的。 */
+  private List<LoadMeasured> collect(List<Reading> items) {
     Map<Long, List<MapRow>> byPoint = nodes.maps().stream().collect(Collectors.groupingBy(MapRow::pointId));
     OffsetDateTime latestAllowed = OffsetDateTime.now().plus(AHEAD);
     List<Reading> mine = items.stream()
         .filter(r -> byPoint.containsKey(r.pointId()) && r.collectedAt().isBefore(latestAllowed))
         .sorted(Comparator.comparing(Reading::collectedAt).thenComparing(Reading::pointId)).toList();
-    if (mine.isEmpty()) return;
+    if (mine.isEmpty()) return List.of();
 
     // 同一批里一个量可能有几条，最新值只写最后一条，按 id 顺序写，几批同时来不会互相等死
     TreeMap<Long, Object[]> latest = new TreeMap<>();
     TreeMap<OffsetDateTime, Map<String, Part>> minutes = new TreeMap<>();
+    Set<OffsetDateTime> live = new HashSet<>();
     for (Reading r : mine) {
       for (MapRow m : byPoint.get(r.pointId())) {
         Part part = part(m.metric(), r);
-        if (!r.backfilled()) latest.put(m.id(), new Object[] {part, r});
+        if (!r.backfilled()) {
+          latest.put(m.id(), new Object[] {part, r});
+          live.add(minute(r.collectedAt()));
+        }
         if (m.metric() == Metric.SWITCH) continue;
         minutes.computeIfAbsent(minute(r.collectedAt()), k -> new TreeMap<>()).put(key(m.nodeId(), m.metric()), part);
       }
@@ -87,9 +99,11 @@ class PowerCollector {
     });
 
     List<NodeRow> all = nodes.nodes();
+    List<LoadMeasured> loads = new ArrayList<>();
     minutes.forEach((minute, parts) -> {
       rollup.mergeMinute(minute, json.writeValueAsString(parts));
-      total(minute, all);
+      BigDecimal load = total(minute, all);
+      if (load != null && live.contains(minute)) loads.add(new LoadMeasured(minute, load));
     });
     minutes.keySet().stream().map(m -> m.truncatedTo(ChronoUnit.HOURS)).distinct().forEach(hour -> {
       for (NodeRow n : all) {
@@ -102,6 +116,7 @@ class PowerCollector {
       for (NodeRow n : all) if (n.type() == NodeType.METER) rollup.rollQuality(n.id(), at);
     });
     if (!latest.isEmpty()) push.publish("power", "readings", null, null, u -> true);
+    return loads;
   }
 
   private static Part part(Metric metric, Reading r) {
@@ -120,7 +135,7 @@ class PowerCollector {
   }
 
   /** 园区负荷 = 关口取电 + 光伏 + 储能放电 − 储能充电。少一个数就不算，不拿 0 顶。 */
-  private void total(OffsetDateTime minute, List<NodeRow> all) {
+  private BigDecimal total(OffsetDateTime minute, List<NodeRow> all) {
     JsonNode saved = json.readTree(rollup.parts(minute));
     List<DataQuality> qualities = new ArrayList<>();
     BigDecimal grid = sum(saved, all, NodeType.METER, qualities);
@@ -131,6 +146,7 @@ class PowerCollector {
     if (load != null && has(all, NodeType.STORAGE)) load = storage == null ? null : load.add(storage);
     rollup.setMinute(minute, load, grid, pv, storage, soc(saved, all),
         load == null ? DataQuality.MISSING : DataQuality.worst(qualities));
+    return load;
   }
 
   private static boolean has(List<NodeRow> all, NodeType type) {
