@@ -38,7 +38,10 @@ services:
   zlmediakit: # 视频转流
     image: zlmediakit/zlmediakit@sha256:1616734c83558cea0c6fd756e5fb400325c0a5efb904592bbf70b494f90993c9
     profiles: [video]
+    extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["127.0.0.1:8088:80", "127.0.0.1:8554:554"]
+    volumes:
+      - ./zlm.ini:/opt/media/conf/config.ini:ro
 volumes:
   pgdata:
   objects:
