@@ -8,4 +8,9 @@ public interface BizFileAccess {
   String bizType();
 
   boolean canRead(long bizId, CurrentUser user);
+
+  /** 同一张单据上的附件，有的人只能看其中几个时改写它。 */
+  default boolean canRead(long bizId, long fileId, CurrentUser user) {
+    return canRead(bizId, user);
+  }
 }

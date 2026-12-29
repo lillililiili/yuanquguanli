@@ -83,6 +83,9 @@
 .ev-records p { margin: 5px 0 0; line-height: 1.55; white-space: pre-wrap; }
 .ev-new { height: 34px; flex: none; }
 .ev-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.ev-shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.ev-shots button { padding: 0; border: 0; background: none; font-family: inherit; text-align: left; cursor: zoom-in; }
+.ev-shots .ev-info { display: block; margin-top: 4px; }
 .ev-photos { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .ev-photos img { display: block; width: 104px; height: 78px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
 .ev-range { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; color: #617988; font-size: 13px; }
