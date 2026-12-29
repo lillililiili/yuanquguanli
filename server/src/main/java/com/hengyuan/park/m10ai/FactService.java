@@ -7,6 +7,7 @@ import com.hengyuan.park.common.json.JsonConfig;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -22,6 +23,8 @@ import org.springframework.stereotype.Service;
 class FactService {
   private static final Logger log = LoggerFactory.getLogger(FactService.class);
   private static final Pattern DAY = Pattern.compile("(?:(\\d{4})[-年/])?(\\d{1,2})[-月/](\\d{1,2})日?");
+  /** 日报和回答里各块的次序：先是要处理的，再是用能，最后是现状。不在表里的排最后。 */
+  private static final List<String> ORDER = List.of("#/events", "#/ops/orders", "#/power", "#/energy", "#/ops/devices", "#/security", "#/access");
   private final ObjectProvider<AssistantSource> sources;
 
   FactService(ObjectProvider<AssistantSource> sources) {
@@ -37,17 +40,27 @@ class FactService {
     List<Item> items = new ArrayList<>();
     boolean failed = false;
     for (LocalDate date : dates) {
+      List<Item> day = new ArrayList<>();
       for (AssistantSource s : sources.orderedStream().toList()) {
         if (!user.can(s.need())) continue;
         try {
-          s.facts(date, user).forEach(f -> items.add(new Item(date, s.need(), f)));
+          s.facts(date, user).forEach(f -> day.add(new Item(date, s.need(), f)));
         } catch (RuntimeException e) {
           failed = true;
           log.warn("取数出错：{}", s.getClass().getSimpleName(), e);
         }
       }
+      day.sort(Comparator.comparingInt(i -> rank(i.fact().path())));
+      items.addAll(day);
     }
     return new Facts(items, failed);
+  }
+
+  private static int rank(String path) {
+    for (int i = 0; i < ORDER.size(); i++) {
+      if (path.startsWith(ORDER.get(i))) return i;
+    }
+    return ORDER.size();
   }
 
   static LocalDate today() {

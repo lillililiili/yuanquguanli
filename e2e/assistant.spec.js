@@ -10,11 +10,20 @@ test.beforeAll(async () => {
   server = createServer(async (req, res) => {
     let body = ''
     for await (const c of req) body += c
-    asked.push(JSON.parse(body))
+    const ask = JSON.parse(body)
+    asked.push(ask)
+    const text = ask.messages[0].content
+    if (!ask.stream) {
+      const content = text.includes('riskLevel')
+        ? '{"riskLevel":"HIGH","summary":"变压器室偏热","causes":["可能是排风机停了"],"suggestions":["到现场看排风机"]}' : '有 1 件紧急事件要先处理。'
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      return res.end(JSON.stringify({ choices: [{ message: { content } }] }))
+    }
+    const no = /"序号":(\d+),"内容":"事件"/.exec(text)?.[1] || ''
     res.writeHead(200, { 'Content-Type': 'text/event-stream' })
     const send = (content) => res.write(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`)
     if (slow) return send('正在想很久') // 不结束，等对方断开
-    for (const s of ['<think>先看数据</think>', '园区', '运行正常', '。\n【来源', ':】']) {
+    for (const s of ['<think>先看数据</think>', '园区', '运行正常', '。\n【来源', `:${no}】`]) {
       send(s)
       await new Promise((ok) => setTimeout(ok, 150))
     }
@@ -63,6 +72,7 @@ test('提问、接着问、刷新还在、历史对话、删除', async ({ page 
   let box = await open(page)
   await box.getByRole('button', { name: '今天用了多少电？' }).click()
   await expect(box.locator('.words')).toHaveText('园区运行正常。')
+  await expect(box.getByRole('button', { name: '发送' })).toBeVisible() // 上一个答完才能接着问
   await box.getByLabel('问题').fill('昨天呢？')
   await box.getByLabel('问题').press('Enter')
   await expect(box.locator('.words')).toHaveCount(2)
@@ -130,6 +140,57 @@ test('回答时能停止；登录过期退到登录页', async ({ page }) => {
   await box.getByLabel('问题').press('Enter')
   await expect(page.getByText('登录已过期，请重新登录')).toBeVisible()
   await expect(box).toBeHidden()
+  expect(errors).toEqual([])
+})
+
+test('用各模块的真数据提问、出日报、写研判草稿', async ({ page }) => {
+  model()
+  sql('TRUNCATE work_order_logs, work_orders, notifications, event_linkages, event_timelines, event_analyses, alarm_signals, events CASCADE')
+  sql(`INSERT INTO events (event_no, title, category, level, source, dedup_key, occurred_at, building_name_snapshot)
+    VALUES ('EV-AI-001', '变压器室温度过高', 'ENVIRONMENT', 'URGENT', 'SUBSYSTEM', 'EV-AI-001', now(), '1号配电房')`)
+  const errors = watch(page)
+  await page.goto('/#/system/departments')
+  await login(page, ADMIN.username, ADMIN.password)
+  let box = await open(page)
+  await box.getByLabel('问题').fill('现在有哪些事件，和昨天比呢？')
+  await box.getByLabel('问题').press('Enter')
+  await expect(box.locator('.source')).toHaveCount(1)
+  const told = asked[0].messages[0].content
+  expect(told).toContain('变压器室温度过高')
+  const data = JSON.parse(told.slice(told.indexOf('[{"序号"'), told.lastIndexOf(']') + 1))
+  expect(data.filter((d) => d.内容 === '设备现状')).toHaveLength(1) // 只有今天的，不拿来冒充昨天
+  await page.waitForTimeout(300)
+  await checkPage(page)
+
+  await box.getByRole('button', { name: '日报' }).click()
+  const daily = page.getByRole('dialog', { name: '园区运行日报' })
+  await daily.getByRole('button', { name: '生成日报' }).click()
+  await expect(daily.getByText('有 1 件紧急事件要先处理。')).toBeVisible()
+  const titles = await daily.locator('h4').evaluateAll((all) => all.map((h) => h.firstChild.textContent))
+  expect(titles.slice(0, 2)).toEqual(['事件', '最近没归档的事件'])
+  const at = (t) => titles.indexOf(t)
+  expect(at('设备现状')).toBeGreaterThan(0)
+  expect(at('安防')).toBeGreaterThan(at('设备现状'))
+  await checkPage(page)
+  const yesterday = new Date(Date.now() + 8 * 3600e3 - 24 * 3600e3).toISOString().slice(0, 10)
+  await daily.getByLabel('日期').fill(yesterday)
+  await expect(daily.getByText('这一天还没有日报')).toBeVisible()
+  await daily.getByRole('button', { name: '生成日报' }).click()
+  await expect(daily.locator('h4').first()).toBeVisible()
+  await expect(daily.getByText('设备现状')).toHaveCount(0)
+  await daily.getByRole('button', { name: '关闭窗口' }).click()
+
+  await box.locator('.source').click()
+  await expect(page).toHaveURL(/#\/events\/pending/)
+  await expect(page.getByText('变压器室温度过高').first()).toBeVisible()
+
+  const me = await (await page.request.get('/api/v1/auth/me')).json()
+  const res = await page.request.post(`/api/v1/ai/events/${sql("SELECT id FROM events WHERE event_no = 'EV-AI-001'")}/analysis-draft`,
+    { headers: { 'X-CSRF-Token': me.data.csrfToken } })
+  expect((await res.json()).data).toMatchObject({ riskLevelText: '高', summary: '变压器室偏热', causes: ['可能是排风机停了'], modelName: '测试模型' })
+  expect(asked.at(-1).messages[0].content).toMatch(/变压器室温度过高.*环境.*紧急/)
+  expect(sql('SELECT count(*) FROM event_analyses')).toBe('0')
+  sql('TRUNCATE events CASCADE')
   expect(errors).toEqual([])
 })
 

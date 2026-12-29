@@ -33,7 +33,7 @@ class ChatApiTest extends ApiTestBase {
   void start() throws Exception {
     clean();
     FakeSources.on = true;
-    pieces = new String[] {"<think>想一想", "</think>", "今天用电 ", "1234.5 kWh。", "\n【来", "源:1】"};
+    pieces = new String[] {"<think>想一想", "</think>", "今天用电 ", "1234.5 kWh。", "\n【来", "源:测试能源】"};
     server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
     server.createContext("/", x -> {
@@ -49,7 +49,8 @@ class ChatApiTest extends ApiTestBase {
               Map.of("content", String.join("", pieces).replace("JSON:", "")))))));
           return;
         }
-        for (String p : pieces) {
+        for (String piece : pieces) {
+          String p = piece.replace("测试能源】", number(body, "测试能源") + "】");
           out.write(("data: " + JSON.writeValueAsString(Map.of("choices", List.of(Map.of("delta", Map.of("content", p))))) + "\n\n")
               .getBytes(StandardCharsets.UTF_8));
           out.flush();
@@ -70,6 +71,17 @@ class ChatApiTest extends ApiTestBase {
     for (String t : List.of("chat_messages", "chat_sessions", "reports", "ai_call_logs", "ai_model_evaluations", "ai_models")) {
       db.update("DELETE FROM " + t);
     }
+  }
+
+  /** 这块数据在给模型的话里排第几。真来源也在，次序不固定，按标题找。 */
+  private static String number(String body, String title) {
+    var m = java.util.regex.Pattern.compile("\"序号\":(\\d+),\"内容\":\"" + title).matcher(body.replace("\\\"", "\""));
+    return m.find() ? m.group(1) : "";
+  }
+
+  private static JsonNode section(Reply r, String title) {
+    for (JsonNode s : r.data().at("/content/sections")) if (s.get("title").asString().equals(title)) return s;
+    throw new AssertionError("日报里没有 " + title + "：" + r.data());
   }
 
   private void model() {
@@ -246,7 +258,7 @@ class ChatApiTest extends ApiTestBase {
     Reply r = report(c, "DAILY", today);
     assertThat(r.code()).as(r.toString()).isZero();
     assertThat(r.data().at("/content/summary").isNull()).isTrue();
-    assertThat(r.data().at("/content/sections/0/data/0/value").asDouble()).isEqualTo(1234.5);
+    assertThat(section(r, "测试能源").at("/data/0/value").asDouble()).isEqualTo(1234.5);
     assertThat(r.data().get("typeText").asString()).isEqualTo("日报");
     model();
     pieces = new String[] {"运行平稳。"};
@@ -262,14 +274,15 @@ class ChatApiTest extends ApiTestBase {
     try (ReadableWorkbook book = new ReadableWorkbook(new ByteArrayInputStream(x.body()))) {
       var rows = book.getFirstSheet().read();
       assertThat(rows.get(1).getCellText(2)).isEqualTo("运行平稳。");
-      assertThat(rows.get(2).getCellAsNumber(2).orElseThrow().doubleValue()).isEqualTo(1234.5);
-      assertThat(rows.get(3).getCellText(1)).isEqualTo("没测到的");
-      assertThat(rows.get(3).getOptionalCell(2)).isEmpty();
+      var energy = rows.stream().filter(x1 -> x1.getCellText(0).equals("测试能源")).toList();
+      assertThat(energy.get(0).getCellAsNumber(2).orElseThrow().doubleValue()).isEqualTo(1234.5);
+      assertThat(energy.get(1).getCellText(1)).isEqualTo("没测到的");
+      assertThat(energy.get(1).getOptionalCell(2)).isEmpty();
     }
     assertThat(report(c, "WEEKLY", today).code()).isEqualTo(40001);
     assertThat(report(c, "DAILY", today.plusDays(1)).code()).isEqualTo(40001);
     FakeSources.on = false;
-    assertThat(report(c, "DAILY", today).message()).contains("没有数据");
+    assertThat(report(new Client().login("viewer", PASSWORD), "DAILY", today).message()).contains("没有数据"); // 只有综合态势，哪块都看不了
   }
 
   @Test
@@ -280,7 +293,8 @@ class ChatApiTest extends ApiTestBase {
     Client v = new Client().login("viewer", PASSWORD); // 只有综合态势
     Reply r = v.call("GET", "/reports", null);
     assertThat(r.data().get("total").asInt()).isEqualTo(1);
-    assertThat(r.json().toString()).doesNotContain("1234.5").doesNotContain("77");
+    assertThat(r.json().toString()).doesNotContain("1234.5").doesNotContain("测试能源").doesNotContain("测试通行");
+    assertThat(r.data().at("/items/0/content/sections").size()).isZero();
     assertThat(v.call("GET", "/reports/" + r.data().at("/items/0/id").asString() + "/export", null).code()).isEqualTo(40301);
     assertThat(new Client().login("guard", PASSWORD).call("GET", "/reports", null).code()).isEqualTo(40301);
   }
