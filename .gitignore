@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-single/
+.vite/
+*.log
+.DS_Store
+
+.park-key
+本机登录信息.txt

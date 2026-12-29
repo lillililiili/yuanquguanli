@@ -1,0 +1,80 @@
+.sf-shell {
+  container-type: inline-size;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #ddf6ff;
+  min-height: 0;
+  padding: 1% 4%;
+}
+.sf-shell .sf-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: .45em 1em;
+  font-size: clamp(12px, 1.95cqw, 20px);
+  color: #a0cddd;
+  padding: .6em 0;
+}
+.sf-shell .sf-title svg {color:#48f7da}
+.sf-shell .sf-title strong {color:#e5fdff;font-weight:600}
+.sf-shell .sf-title .sf-count,.sf-shell .sf-risk small{color:#ff927a}
+.sf-shell .sf-stack {flex:1; min-height:0; width:100%;overflow:visible}
+.sf-shell .sf-deck {color:#62d0e7;cursor:pointer;outline:none}
+.sf-shell .sf-deck.is-selected {color:#ffdc7a}
+.sf-shell .sf-deck .sf-body {transition:filter .16s ease}
+.sf-shell .sf-deck.is-selected .sf-body {filter:drop-shadow(0 3px 9px #f3b642a8)}
+.sf-shell .sf-deck:hover,.sf-shell .sf-deck:focus-visible {color:#fff}
+.sf-shell .sf-deck:hover .sf-body,.sf-shell .sf-deck:focus-visible .sf-body {filter:drop-shadow(0 0 10px #60fff5)}
+.sf-shell .sf-inside {display:flex;flex-direction:column;width:96%;flex:1;min-height:0;justify-content:center;gap:4%;font-size:clamp(11px,1.86cqw,20px)}
+.sf-shell .sf-plan {
+  width:100%;
+  position:relative;
+  max-height:67%;
+  aspect-ratio:2.35;
+  background:#0b293e;
+  border:1px solid #36cecb;
+  border-radius:5px;
+  box-shadow:0 4px #196171,0 6px #31778b,0 15px 34px #00ced422,inset 0 0 16px #009fb636;
+}
+.sf-shell button.sf-room,.sf-shell button.sf-device {
+  cursor:pointer;
+  color:#e0ffff;
+  padding:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:3px;
+  font:inherit;
+  line-height:1.24;
+  border:1px solid #397b91;
+  background:#123850;
+}
+.sf-shell button.sf-room {
+  position:absolute;
+  flex-direction:column;
+  gap:.5em;
+  box-shadow:inset 0 5px #23526e,inset 0 0 20px #2cbcda26;
+}
+.sf-shell button.sf-room span {max-width:100%;overflow-wrap:anywhere}
+.sf-shell button.sf-room b {font-size:1.12em;color:#8af7ef}
+.sf-shell button.sf-passage {flex-direction:row;box-shadow:none;background:#0b2a3e;gap:1em}
+.sf-shell button.sf-room small,.sf-shell .sf-device small {color:#75dfca;font-size:.88em}
+.sf-shell button.sf-room.sf-risk,.sf-shell button.sf-device.sf-risk {border-color:#ce6b57;background:#462f37;box-shadow:inset 0 0 18px #d9473926}
+.sf-shell button.sf-risk small {color:#ffa288}
+.sf-shell button.sf-room[aria-pressed=true] {outline:2px solid #f8d483;outline-offset:-2px;color:#fff5d5;box-shadow:inset 0 0 20px #f9c05735}
+.sf-shell button.sf-room:hover,.sf-shell button.sf-device:hover {border-color:#c2fffe;filter:brightness(1.3)}
+.sf-shell .sf-choices{min-height:0;max-height:29%;display:flex;flex-direction:column}
+.sf-shell .sf-hint {display:flex;justify-content:space-between;align-items:baseline;padding-bottom:.5em}
+.sf-shell .sf-hint span {color:#91b6c8;font-size:.9em}
+.sf-shell .sf-device-list {display:flex;gap:.5em;flex-wrap:wrap;overflow:auto;min-height:0;scrollbar-color:#247380 transparent}
+.sf-shell button.sf-device {padding:.52em .75em;gap:.6em;font-size:.95em}
+.sf-shell button.sf-device svg {color:#52f3db}
+@container (max-width:550px) {
+  .sf-shell .sf-plan{aspect-ratio:1.6}
+  .sf-shell button.sf-room {gap:.18em}
+  .sf-shell .sf-title{gap:.15em .6em}
+}

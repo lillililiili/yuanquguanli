@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script>
+  // 小屏触控设备完整展示桌面工作区，保留浏览器双指缩放。
+  if (matchMedia('(max-width: 1099px) and (pointer: coarse)').matches) {
+    document.querySelector('meta[name="viewport"]').content = 'width=1366'
+  }
+</script>
+<title>数智园区管控平台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2300796E'/%3E%3Cpath d='M9 17l5 5 9-11' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E" />
+</head>
+<body>
+<link rel="stylesheet" href="/src/styles.css">
+<link rel="stylesheet" href="/src/theme.css">
+<link rel="stylesheet" href="/src/integration.css">
+<div class="login">
+  <div class="lft">
+    <div class="login-photo" aria-hidden="true">
+      <div style="width:max(100cqw,145.2915cqh);aspect-ratio:1620/1115">
+        <img alt="" src="/src/assets/aerial.jpg" style="width:145.74074%">
+        <span class="park-sign" style="left:65.12%;top:57.55%;width:5.19%;height:2.34%"></span>
+      </div>
+    </div>
+    <div class="login-overview">
+      <div style="font-size:40px;font-weight:800;letter-spacing:4px">数智园区管控平台</div>
+      <div style="font-size:16px;opacity:.85;margin-top:14px;letter-spacing:1px">供配电监测 · 光储协同 · 园区安全运维</div>
+      <div class="row power-summary">
+        <div><b>10 kV</b>双回路进线</div>
+        <div><b>320 kWp</b>光伏装机容量</div>
+        <div><b>2 MWh</b>储能容量</div>
+        <div><b>1,278</b>在册设备</div>
+      </div>
+    </div>
+  </div>
+  <div style="display:grid">
+    <form class="box" id="park-login" method="post" onsubmit="return false">
+      <div class="login-caption"><i></i>数智园区管控平台</div>
+      <h1>账号登录</h1>
+      <label class="login-field">账号<input name="username" required autocomplete="username" maxlength="64" placeholder="请输入账号"></label>
+      <label class="login-field">密码<input name="password" type="password" required autocomplete="current-password" maxlength="128" placeholder="请输入密码">
+        <button type="button" class="login-reveal">显示</button>
+      </label>
+      <div id="login-error" role="alert"></div>
+      <label class="row" style="gap:7px;margin:0 0 20px;font-size:13px;cursor:pointer">
+        <input name="remember" type="checkbox" checked style="width:15px;height:15px">在当前标签页保持登录
+      </label>
+      <button type="submit" class="btn pri lg" style="width:100%;height:45px;justify-content:center;font-size:16px">登 录</button>
+    </form>
+  </div>
+</div>
+<div id="root"></div>
+<script type="module" src="/src/main.jsx"></script>
+</body>
+</html>
