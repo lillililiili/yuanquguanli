@@ -38,6 +38,7 @@ import tools.jackson.databind.JsonNode;
 class PowerTest extends ApiTestBase {
   @Autowired ApplicationEventPublisher events;
   @Autowired StoragePlanService plans;
+  @Autowired PowerFacts facts;
   @MockitoBean DeviceControl devices;
 
   final Map<String, Long> node = new HashMap<>();
@@ -483,5 +484,19 @@ class PowerTest extends ApiTestBase {
     assertThat(s.next()).contains("\"topic\":\"power\"").contains("readings");
     post(c, "", plan(1, 2, "CHARGE"));
     assertThat(s.next()).contains("\"plan\"");
+  }
+
+  @Test
+  void 给助手的数_发电和充放电按分钟折算() {
+    var day = java.time.LocalDate.of(2026, 1, 5);
+    assertThat(facts.facts(day, null)).isEmpty();
+    db.update("INSERT INTO power_minutely (minute_at, pv_kw, storage_kw, quality) SELECT '2026-01-05 00:00+08'::timestamptz + i * interval '1 minute', "
+        + "60, CASE WHEN i < 30 THEN 120 ELSE -60 END, 'GOOD' FROM generate_series(0, 89) i WHERE i <> 50");
+    var all = facts.facts(day, null);
+    assertThat(all).hasSize(2);
+    assertThat((BigDecimal) all.get(0).data().get("发电量 kWh")).isEqualByComparingTo("89");
+    assertThat(all.get(0).data().get("缺数的分钟")).isEqualTo(1L);
+    assertThat((BigDecimal) all.get(1).data().get("放电量 kWh")).isEqualByComparingTo("60");
+    assertThat((BigDecimal) all.get(1).data().get("充电量 kWh")).isEqualByComparingTo("59");
   }
 }

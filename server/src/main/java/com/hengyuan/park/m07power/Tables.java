@@ -68,8 +68,24 @@ final class Tables {
         @Param("quality") DataQuality quality, @Param("at") OffsetDateTime at);
   }
 
+  record DayRow(BigDecimal pvKwh, Integer pvMinutes, BigDecimal pvMaxKw, BigDecimal dischargeKwh, BigDecimal chargeKwh,
+      Integer storageMinutes, OffsetDateTime dataAt) {}
+
   @Mapper
   interface RollupMapper {
+    /** 一天的发电、充放电量，按每分钟功率折算。minutes 是有数的分钟数。 */
+    @Select("""
+        SELECT sum(pv_kw) / 60 AS pv_kwh, count(pv_kw)::int AS pv_minutes, max(pv_kw) AS pv_max_kw,
+          sum(GREATEST(storage_kw, 0)) / 60 AS discharge_kwh, sum(GREATEST(-storage_kw, 0)) / 60 AS charge_kwh,
+          count(storage_kw)::int AS storage_minutes, max(minute_at) AS data_at
+        FROM power_minutely WHERE minute_at >= #{from} AND minute_at < #{to}""")
+    DayRow day(@Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
+
+    @Select("""
+        SELECT minute_at AS minute, load_kw FROM power_minutely
+        WHERE minute_at >= #{from} AND minute_at < #{to} AND load_kw IS NOT NULL ORDER BY load_kw DESC, minute_at LIMIT 1""")
+    LoadMeasured peak(@Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
+
     /** 同一分钟的读数分几批到，合到一行里。 */
     @Insert("""
         INSERT INTO power_minutely (minute_at, quality, parts) VALUES (#{minute}, 'MISSING', #{parts}::jsonb)

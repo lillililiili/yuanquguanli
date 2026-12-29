@@ -42,6 +42,7 @@ import tools.jackson.databind.JsonNode;
 class EnergyTest extends ApiTestBase {
   @Autowired ApplicationEventPublisher events;
   @Autowired StrategyService strategies;
+  @Autowired EnergyFacts facts;
   @MockitoBean DeviceControl devices;
   /** 真的是 M04 的，平时不让它写库。 */
   @MockitoSpyBean AlarmReporter alarms;
@@ -544,6 +545,35 @@ class EnergyTest extends ApiTestBase {
     assertThat(boss().call("DELETE", "/energy/meters/" + child, null).code()).isZero();
     assertThat(boss().call("DELETE", "/energy/meters/" + id, null).code()).isZero();
     assertThat(get("/energy/meters").get("total").asInt()).isZero();
+  }
+
+  @Test
+  void 给助手的数_没有就空着() {
+    meter("P", "PARK", null, null, null, 1);
+    assertThat(facts.facts(DAY, null)).isEmpty();
+    send(r("P", "0", at(0, "00:00")), r("P", "100.26", at(0, "00:59")));
+    var use = facts.facts(DAY, null);
+    assertThat(use).hasSize(1);
+    num(use.getFirst().data().get("用电量 kWh"), "100.3");
+    num(use.getFirst().data().get("空调用电 kWh"), null);
+    try {
+      db.update("INSERT INTO power_minutely (minute_at, load_kw, quality) VALUES (?, 870, 'GOOD'), (?, 885.5, 'GOOD')",
+          at(0, "15:10"), at(0, "15:20"));
+      var load = facts.facts(DAY, null).get(1).data();
+      num(load.get("最高负荷 kW"), "885.5");
+      assertThat(load.get("出现时间")).isEqualTo("15:20");
+    } finally {
+      db.update("DELETE FROM power_minutely WHERE minute_at IN (?, ?)", at(0, "15:10"), at(0, "15:20"));
+    }
+  }
+
+  @Test
+  void 综合态势能看汇总_曲线_分项() throws Exception {
+    Client home = as("viewer");
+    for (String p : List.of("summary", "load-curve", "by-category")) {
+      assertThat(home.call("GET", "/energy/" + p, null).code()).as(p).isZero();
+    }
+    assertThat(home.call("GET", "/energy/flow", null).code()).isEqualTo(ErrorCode.FORBIDDEN.code);
   }
 
   @Test

@@ -29,4 +29,9 @@ public class PowerReadings {
   public BigDecimal maxLoad(OffsetDateTime from, OffsetDateTime to) {
     return rollup.maxLoad(from, to);
   }
+
+  /** 时段内负荷最高的那一分钟，没有数返回 null。 */
+  public LoadMeasured peak(OffsetDateTime from, OffsetDateTime to) {
+    return rollup.peak(from, to);
+  }
 }
