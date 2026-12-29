@@ -13,6 +13,7 @@ test('下载的能原样传回去；改一行、加一行，导入后刷新还�
   await page.goto('/#/system/base-data')
   await login(page, ADMIN.username, ADMIN.password)
   await expect(count(page, '车位')).toHaveText(sql('SELECT count(*) FROM parking_spaces WHERE deleted_at IS NULL'))
+  await expect(count(page, '测点')).toHaveText(Number(sql('SELECT count(*) FROM device_points WHERE deleted_at IS NULL')).toLocaleString('en-US'))
   const before = +(await count(page, '车位').innerText())
   await checkPage(page)
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '下载 Excel' }).click()])

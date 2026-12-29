@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { exportBaseData, importBaseData, listBaseData } from '../../api/system'
 import { toast } from '../../bus'
+import { num } from '../../format'
 import { Card, ErrorBox, Field, Modal, useSubmit } from '../../components/base'
 import { num } from '../../format'
 import './base-data.css'
