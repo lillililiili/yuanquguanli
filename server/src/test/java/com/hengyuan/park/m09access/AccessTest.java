@@ -3,10 +3,14 @@ package com.hengyuan.park.m09access;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.google.zxing.BinaryBitmap;
+import com.google.zxing.DecodeHintType;
 import com.google.zxing.RGBLuminanceSource;
 import com.google.zxing.common.HybridBinarizer;
 import com.google.zxing.qrcode.QRCodeReader;
 import com.hengyuan.park.ApiTestBase;
+import com.hengyuan.park.common.auth.CurrentUser;
+import com.hengyuan.park.common.auth.DataScope;
+import com.hengyuan.park.common.contract.AssistantSource.Fact;
 import com.hengyuan.park.common.contract.PassageReceived;
 import java.io.ByteArrayInputStream;
 import java.net.URLEncoder;
@@ -23,6 +27,7 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -43,6 +48,7 @@ class AccessTest extends ApiTestBase {
 
   @Autowired ApplicationEventPublisher events;
   @Autowired BookingService bookings;
+  @Autowired AccessFacts facts;
   Client boss;
   Client guard;
   Client host;
@@ -67,6 +73,10 @@ class AccessTest extends ApiTestBase {
 
   Client as(String name) throws Exception {
     return new Client().login(name, PASSWORD);
+  }
+
+  CurrentUser user(String name, String role, DataScope scope) {
+    return new CurrentUser(userId(name), name, name, null, role, role, scope, Set.of(), false, 0);
   }
 
   Long userId(String name) {
@@ -118,7 +128,9 @@ class AccessTest extends ApiTestBase {
       int y = Integer.parseInt(m.group(2)) * 4;
       for (int i = 0; i < 16; i++) px[(y + i / 4) * n * 4 + x + i % 4] = 0;
     }
-    return new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(n * 4, n * 4, px)))).getText();
+    // 图是自己画的，端正没噪点。不加这个提示，识别库约千分之三找不到定位角，测试会偶尔失败
+    return new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(n * 4, n * 4, px))),
+        Map.of(DecodeHintType.PURE_BARCODE, true)).getText();
   }
 
   void pass(String recordNo, String gate, String dir, String type, String result, String personNo, String token, String plate,
@@ -363,6 +375,11 @@ class AccessTest extends ApiTestBase {
     assertThat(s.get("peopleOutCount").asInt()).isEqualTo(2);
     assertThat(s.get("chargerFree").asInt()).isZero();
     assertThat(s.get("spaceFree").asInt()).isEqualTo(3);
+    List<Fact> told = facts.facts(TODAY, user("boss", "SUPER_ADMIN", DataScope.ALL)); // 给助手的数和页面一样
+    assertThat(told).extracting(Fact::title).containsExactly("人员通行", "车辆和车位");
+    assertThat(told.get(0).data()).containsEntry("入园人次", 4).containsEntry("离园人次", 2).containsEntry("在园人数", 1L);
+    assertThat(told.get(1).data()).containsEntry("在场车辆", 1).containsEntry("空车位", 3);
+    assertThat(facts.facts(TODAY.minusDays(1), user("boss", "SUPER_ADMIN", DataScope.ALL))).isEmpty();
     String q = "?subjectType=PERSON&direction=IN&startAt=" + enc(t);
     assertThat(boss.call("GET", "/access/records" + q + "&result=PASSED,ALARM", null).data().get("total").asInt()).isEqualTo(4);
     JsonNode h = boss.call("GET", "/access/hourly?subjectType=PERSON&date=" + TODAY, null).data();
@@ -399,6 +416,9 @@ class AccessTest extends ApiTestBase {
     assertThat(host.call("GET", "/visitor-bookings/counts", null).data().get("total").asInt()).isEqualTo(1);
     assertThat(host.call("GET", "/access/records", null).data().get("total").asInt()).isEqualTo(1);
     assertThat(host.call("GET", "/access/records?bookingId=" + other, null).data().get("total").asInt()).isZero();
+    List<Fact> told = facts.facts(TODAY, user("host", "VISITOR_APPROVER", DataScope.OWN));
+    assertThat(told).extracting(Fact::title).containsExactly("访客预约");
+    assertThat(told.get(0).data()).containsEntry("预约人数", 1).containsEntry("已到访人数", 1);
     JsonNode sum = summary(host);
     assertThat(sum.get("visitorTodayCount").asInt()).isEqualTo(1);
     assertThat(sum.get("peopleInPark").isNull()).isTrue();
