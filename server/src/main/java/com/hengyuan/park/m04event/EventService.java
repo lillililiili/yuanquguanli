@@ -294,7 +294,9 @@ class EventService implements EventFlow, EventDirectory {
     a.summary = q.summary().strip();
     a.causes = q.causes() == null ? null : json.writeValueAsString(q.causes());
     a.suggestions = q.suggestions() == null ? null : json.writeValueAsString(q.suggestions());
-    a.source = AnalysisSource.MANUAL;
+    // 用模型草稿改的，带着模型名称
+    a.modelNameSnapshot = q.modelName() == null || q.modelName().isBlank() ? null : q.modelName().strip();
+    a.source = a.modelNameSnapshot == null ? AnalysisSource.MANUAL : AnalysisSource.MODEL;
     a.confirmedBy = me.id();
     a.confirmedAt = OffsetDateTime.now();
     analyses.insert(a);
