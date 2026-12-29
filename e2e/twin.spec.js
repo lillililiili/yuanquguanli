@@ -83,6 +83,7 @@ test('远程操作：设备回执了才算成功，拒绝时写明原因', async
     await page.getByRole('button', { name: '1 小时' }).click()
     await expect(page.locator('.tw-trend canvas')).toBeVisible()
     const box = page.getByRole('dialog')
+    const before = Number(sql(`SELECT round(l.value_num) FROM point_latest l JOIN device_points p ON p.id = l.point_id WHERE p.device_id = ${ac} AND p.code = 'set_temp_c'`))
     await page.getByRole('button', { name: '提高温度' }).click()
     await page.getByRole('button', { name: '设定', exact: true }).click()
     await box.getByRole('button', { name: '下发' }).click()
@@ -94,7 +95,7 @@ test('远程操作：设备回执了才算成功，拒绝时写明原因', async
     await expect(page.locator('.tw-command')).toHaveCount(1)
     await expect(page.locator('.tw-command')).toContainText('执行成功')
     expect(sql(`SELECT count(*) || reason FROM device_commands GROUP BY reason`)).toBe('1有人反映偏冷')
-    await expect(page.getByRole('button', { name: /^设定温度/ })).toContainText('25')
+    await expect(page.getByRole('button', { name: /^设定温度/ })).toContainText(`${before + 1} ℃`)
 
     sim.setAckMode('fail')
     await page.getByRole('button', { name: '关闭', exact: true }).click()
