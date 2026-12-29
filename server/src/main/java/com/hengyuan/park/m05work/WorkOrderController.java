@@ -4,19 +4,27 @@ import com.hengyuan.park.common.api.ApiResponse;
 import com.hengyuan.park.common.api.PageQuery;
 import com.hengyuan.park.common.api.PageResult;
 import com.hengyuan.park.common.auth.LoginOnly;
+import com.hengyuan.park.common.auth.Permission;
+import com.hengyuan.park.common.auth.RequirePermission;
+import com.hengyuan.park.common.export.ExcelExporter;
+import com.hengyuan.park.common.export.ExcelExporter.Column;
 import com.hengyuan.park.common.file.FileController.FileView;
 import com.hengyuan.park.common.idem.Idempotent;
 import com.hengyuan.park.common.log.LogAction;
 import com.hengyuan.park.m05work.Enums.*;
 import com.hengyuan.park.m05work.Tables.Order;
 import com.hengyuan.park.m05work.Tables.OrderLog;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.io.IOException;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import org.springframework.web.bind.annotation.*;
 
 /** 工单。负责人不用另外授权，谁负责谁能打开。 */
@@ -103,6 +111,87 @@ class WorkOrderController {
 
   record SubmitRequest(@NotBlank(message = "请填处置结果") @Size(max = 1000, message = "结果最多 1000 个字") String result,
       @Size(max = 9, message = "最多 9 张照片") List<Long> fileIds, OffsetDateTime happenedAt, @NotNull Integer version) {}
+
+  record OrderFilter(String keyword, Type type, Status status, Long assigneeId, OffsetDateTime startAt, OffsetDateTime endAt) {
+    OrderFilter withoutStatus() {
+      return new OrderFilter(keyword, type, null, assigneeId, startAt, endAt);
+    }
+  }
+
+  record Counts(Map<Status, Integer> byStatus, int total, BigDecimal avgMinutes) {}
+
+  record Workload(Long id, String realName, String departmentName, int openCount, int doneToday) {}
+
+  record CreateRequest(@NotNull(message = "请选类型") Type type,
+      @NotBlank(message = "请填工单名称") @Size(max = 120, message = "名称最多 120 个字") String title,
+      @Size(max = 1000, message = "内容最多 1000 个字") String content, Long deviceId,
+      @NotNull(message = "请选负责人") Long assigneeId) {}
+
+  record ReassignRequest(@NotNull(message = "请选负责人") Long assigneeId,
+      @NotBlank(message = "请填改派原因") @Size(max = 300, message = "原因最多 300 个字") String reason, @NotNull Integer version) {}
+
+  record CloseRequest(@NotBlank(message = "请填关闭原因") @Size(max = 300, message = "原因最多 300 个字") String reason,
+      @NotNull Integer version) {}
+
+  @RequirePermission(Permission.OPS_VIEW)
+  @GetMapping
+  ApiResponse<PageResult<OrderView>> list(OrderFilter f, PageQuery page) {
+    return ApiResponse.ok(service.list(f, page));
+  }
+
+  @RequirePermission(Permission.OPS_VIEW)
+  @GetMapping("/counts")
+  ApiResponse<Counts> counts(OrderFilter f) {
+    return ApiResponse.ok(service.counts(f));
+  }
+
+  @RequirePermission(Permission.OPS_VIEW)
+  @GetMapping("/team")
+  ApiResponse<List<Workload>> team() {
+    return ApiResponse.ok(service.team());
+  }
+
+  @RequirePermission({Permission.OPS_VIEW, Permission.DATA_EXPORT})
+  @LogAction(module = "M05", value = "导出工单")
+  @GetMapping("/export")
+  void export(OrderFilter f, @RequestParam(required = false) String sort, HttpServletResponse res) throws IOException {
+    ExcelExporter.write(res, "工单", List.of(
+        new Column<>("工单号", 20, o -> o.orderNo),
+        new Column<>("类型", 12, o -> o.type),
+        new Column<>("名称", 32, o -> o.title),
+        new Column<>("设备", 24, o -> o.deviceName),
+        new Column<>("资产编号", 20, o -> o.assetNo),
+        new Column<>("位置", 28, o -> o.location),
+        new Column<>("负责人", 12, o -> o.assigneeName),
+        new Column<>("状态", 10, o -> o.status),
+        new Column<>("创建时间", 22, o -> o.createdAt),
+        new Column<>("完成时间", 22, o -> o.completedAt),
+        new Column<>("用时（分钟）", 14, o -> o.durationMinutes),
+        new Column<OrderView>("事件编号", 20, o -> o.eventNo)),
+        p -> service.list(f, new PageQuery(p, PageQuery.MAX_SIZE, sort)));
+  }
+
+  @Idempotent
+  @RequirePermission(Permission.EVENT_DISPATCH)
+  @LogAction(module = "M05", value = "新建工单")
+  @PostMapping
+  ApiResponse<OrderDetail> create(@Valid @RequestBody CreateRequest q, @RequestHeader("Idempotency-Key") String key) {
+    return ApiResponse.ok(service.create(q, key));
+  }
+
+  @RequirePermission(Permission.EVENT_DISPATCH)
+  @LogAction(module = "M05", value = "改派工单")
+  @PostMapping("/{id}/reassign")
+  ApiResponse<OrderDetail> reassign(@PathVariable long id, @Valid @RequestBody ReassignRequest q) {
+    return ApiResponse.ok(service.reassign(id, q));
+  }
+
+  @RequirePermission(Permission.EVENT_DISPATCH)
+  @LogAction(module = "M05", value = "关闭工单")
+  @PostMapping("/{id}/close")
+  ApiResponse<OrderDetail> close(@PathVariable long id, @Valid @RequestBody CloseRequest q) {
+    return ApiResponse.ok(service.close(id, q));
+  }
 
   @GetMapping("/mine")
   ApiResponse<PageResult<OrderView>> mine(@RequestParam(required = false) Status status, PageQuery page) {

@@ -1,9 +1,12 @@
 package com.hengyuan.park.m05work;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.hengyuan.park.common.auth.Auth;
 import com.hengyuan.park.common.auth.CurrentUser;
 import com.hengyuan.park.common.api.BizException;
 import com.hengyuan.park.common.api.ErrorCode;
+import com.hengyuan.park.common.contract.AssetDirectory.DeviceBrief;
+import com.hengyuan.park.common.contract.AssetDirectory.Place;
 import com.hengyuan.park.common.contract.DeviceControl;
 import com.hengyuan.park.common.contract.UserDirectory;
 import com.hengyuan.park.common.contract.UserDirectory.UserBrief;
@@ -16,6 +19,9 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +43,17 @@ class OrderBook implements EventOrders {
     this.notifier = notifier;
   }
 
+  /** 记下设备和它现在的位置，以后设备搬走也不变。 */
+  void at(Order o, DeviceBrief d) {
+    Place p = d.place();
+    o.deviceId = d.id();
+    o.deviceNameSnapshot = d.name();
+    o.assetNoSnapshot = d.assetNo();
+    o.buildingId = p.buildingId();
+    String where = Stream.of(p.buildingName(), p.floorName(), p.roomName()).filter(Objects::nonNull).collect(Collectors.joining(" "));
+    o.locationSnapshot = where.isEmpty() ? null : where;
+  }
+
   /** 补上编号、负责人、状态，存进去，通知负责人。在事务里调。 */
   Order insert(Order o, String note) {
     UserBrief u = users.find(o.assigneeId);
@@ -51,13 +68,26 @@ class OrderBook implements EventOrders {
     o.dispatchedBy = me == null ? null : me.id();
     orders.insert(o);
     log(o, "派单", note, OffsetDateTime.now(), null);
-    tellAssignee(o, "新工单：");
+    tellAssignee(o, "新工单：" + o.title);
     return o;
   }
 
-  void tellAssignee(Order o, String prefix) {
-    notifier.send("work_order", o.id, List.of(o.assigneeId), prefix + o.title,
+  private void tellAssignee(Order o, String title) {
+    notifier.send("work_order", o.id, List.of(o.assigneeId), title,
         o.orderNo + (o.locationSnapshot == null ? "" : "，" + o.locationSnapshot) + "，请接单处理。");
+  }
+
+  void tellReassigned(Order o) {
+    tellAssignee(o, "改派给你：" + o.title + stamp());
+  }
+
+  /** 改派、退回可能不止一次，标题带上时间才不会被当成重复通知。 */
+  private static String stamp() {
+    return "（" + OffsetDateTime.now(JsonConfig.BEIJING).format(DateTimeFormatter.ofPattern("MM-dd HH:mm:ss")) + "）";
+  }
+
+  boolean exists(String idempotencyKey) {
+    return orders.selectCount(Wrappers.<Order>query().eq("idempotency_key", idempotencyKey)) > 0;
   }
 
   void save(Order o) {
@@ -128,10 +158,7 @@ class OrderBook implements EventOrders {
     Order o = orders.lockOpenOfEvent(eventId);
     orders.reopen(o.id);
     log(o, "复核退回", reason, OffsetDateTime.now(), null);
-    // 退回可能不止一次，标题带上时间才不会被当成重复通知
-    notifier.send("work_order", o.id, List.of(o.assigneeId),
-        "复核退回：" + o.title + "（" + OffsetDateTime.now(JsonConfig.BEIJING).format(DateTimeFormatter.ofPattern("MM-dd HH:mm:ss")) + "）",
-        reason);
+    notifier.send("work_order", o.id, List.of(o.assigneeId), "复核退回：" + o.title + stamp(), reason);
   }
 
   @Override

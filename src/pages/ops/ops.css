@@ -1,0 +1,50 @@
+/* P12 工单、保养计划。样子照 docs/ui，取自原型的 orders.css */
+.wo-row { display: grid; grid-template-columns: minmax(0, 1fr) clamp(275px, 24vw, 420px); gap: 14px; align-items: start; }
+.wo-panel, .wo-team { min-width: 0; }
+.wo-tabs { display: flex; gap: 2px; background: #f2f6f6; border-radius: 7px; padding: 3px; }
+.wo-tabs button { color: #546c7d; padding: 6px 13px; font-size: 13px; line-height: 18px; background: transparent; border: 0; border-radius: 5px; white-space: nowrap; }
+.wo-tabs button:hover { color: #007e71; }
+.wo-tabs button[aria-pressed='true'] { background: #fff; box-shadow: 0 1px 4px #1448451a; color: #007e71; font-weight: 700; }
+.wo-name { display: flex; align-items: center; gap: 11px; }
+.wo-name small { display: block; font: 12px/1.4 var(--num); color: #738798; margin-top: 3px; }
+.wo-symbol { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 10px; color: #008678; background: #e5f6f2; }
+.wo-symbol.blue { background: #e9f3ff; color: #317dde; }
+.wo-symbol.violet { background: #efedff; color: #7464dc; }
+.wo-symbol.amber { background: #fff2e3; color: #da7b14; }
+.wo-avatar { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; font-size: 16px; color: #007f74; background: #e1f6f2; font-weight: 600; }
+.wo-person:nth-child(even) .wo-avatar { background: #eaf3ff; color: #3578c8; }
+.wo-pinfo strong { font-size: 15px; margin-right: 7px; }
+.wo-workload { margin-left: auto; text-align: right; }
+.wo-workload span { font-size: 13px; color: #008777; }
+.wo-workload span.busy { color: #c57715; }
+.wo-tabs { width: fit-content; }
+.wo-bar { margin-bottom: 10px; }
+.wo-avg { color: #546c7d; font-size: 13px; }
+.wo-avg b { color: var(--t1); font-size: 16px; }
+.wo-title { padding: 0; border: 0; background: none; color: var(--t1); font-family: inherit; font-size: 14px; font-weight: 600; text-align: left; }
+.wo-title:hover { color: var(--sg-600); }
+.wo-sub { display: block; margin-top: 3px; color: #738798; font-size: 12px; }
+.wo-clip { display: -webkit-box; max-width: 340px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.wo-team .card-b { padding-top: 0; }
+.wo-person { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 8px; border: 0; background: none; color: inherit; font-family: inherit; text-align: left; }
+.wo-person + .wo-person { border-top: 1px solid #e3eceb; }
+.wo-person:hover { background: var(--sg-50); }
+.wo-person[aria-pressed='true'] { background: #eaf8f5; box-shadow: inset 3px 0 #009c88; }
+.wo-pinfo { min-width: 0; }
+.wo-pinfo span, .wo-person small { color: #697f8e; font-size: 12.5px; }
+.wo-workload { flex: none; }
+.wo-workload small { display: block; margin-top: 4px; }
+.wo-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.wo-two > .empty { grid-column: 1 / -1; }
+.wo-device { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; font-size: 14px; }
+.wo-intro { display: flex; align-items: center; gap: 12px; }
+.wo-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 20px; margin: 16px 0 0; }
+.wo-facts dt { color: #697f8e; font-size: 12.5px; }
+.wo-facts dd { margin: 3px 0 0; font-size: 14px; }
+.wo-h4 { margin: 18px 0 8px; font-size: 14.5px; }
+.wo-text { padding: 10px 13px; border-radius: 8px; background: #f3f9f8; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wo-logs { margin: 0; padding: 0; list-style: none; font-size: 13.5px; }
+.wo-logs li { padding: 0 0 12px 14px; border-left: 2px solid #98d7ce; }
+.wo-logs :is(time, b) { margin-right: 12px; }
+.wo-logs time { color: #526977; }
+.wo-logs p { margin: 4px 0 0; color: #526977; white-space: pre-wrap; overflow-wrap: anywhere; }
