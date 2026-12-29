@@ -1,0 +1,53 @@
+/* P13 设备台账。样子照 docs/ui，取自原型的 Ops.css */
+.dv-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.dv-kpis .kpi { font-family: inherit; text-align: left; color: inherit; }
+.dv-kpis .kpi > span:last-child > span { display: block; }
+.dv-key { display: grid; grid-template-columns: clamp(236px, 18vw, 315px) minmax(0, 1fr) clamp(260px, 22vw, 400px); gap: 14px; height: 440px; }
+.dv-key button { font-family: inherit; }
+.dv-type { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 46px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: none; color: #17364c; font-size: 14px; white-space: nowrap; }
+.dv-type:hover, .dv-metrics button:hover { background: #f0faf8; }
+.dv-type[aria-pressed='true'] { color: #00665f; background: #e4f6f2; border-color: #b1e1d8; }
+.dv-type > svg { margin-left: auto; flex: none; color: #7f9aab; }
+.dv-type[aria-expanded='true'] > svg { transform: rotate(90deg); }
+.dv-symbol { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 9px; color: #007f76; background: #eef6f6; }
+.dv-type[aria-pressed='true'] .dv-symbol { color: #fff; background: #007c70; }
+.dv-key :is(.dv-type, .dv-names) small { color: #617c8e; font-size: 12px; }
+.dv-key em { padding: 0 5px; border-radius: 5px; background: #fff0df; color: #a45609; font-size: 11px; font-style: normal; line-height: 19px; white-space: nowrap; }
+.dv-names { display: grid; gap: 2px; margin: 2px 0 6px 22px; padding-left: 8px; border-left: 1px solid #c9e6e1; }
+.dv-names button { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 32px; padding: 5px 8px; border: 0; border-radius: 6px; background: none; color: #365468; font-size: 13.5px; text-align: left; }
+.dv-names button[aria-current='true'] { background: #eff9f7; color: #00675c; font-weight: 600; box-shadow: inset 3px 0 #00a08c; }
+.dv-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
+.dv-top select { width: auto; max-width: 52%; font-size: 15px; font-weight: 700; color: #17364c; }
+.dv-place { display: flex; align-items: center; gap: 4px; color: #617c8e; font-size: 13px; }
+.dv-flag { color: #617c8e; font-size: 13px; }
+.dv-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; flex: none; }
+.dv-metrics button { display: grid; gap: 2px; padding: 8px 12px; border: 1px solid transparent; border-radius: 9px; background: #f5f8f9; color: #17364c; text-align: left; }
+.dv-metrics button[aria-pressed='true'] { background: #effaf8; border-color: #6dc9b9; box-shadow: inset 0 -2px #11a591; }
+.dv-metrics span { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.dv-metrics strong { font-size: 22px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.dv-metrics small { margin-left: 4px; color: #617c8e; font-size: 12.5px; font-weight: 400; }
+.dv-off { color: #c56013; }
+.dv-trend { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.dv-trend-h { display: flex; align-items: center; gap: 12px; font-size: 13.5px; }
+.dv-trend-h .seg { margin-left: auto; }
+.dv-limit { display: flex; align-items: center; gap: 6px; color: #617c8e; font-size: 12px; }
+.dv-limit::before { content: ''; width: 20px; border-top: 2px dashed #f5a524; }
+.dv-warn { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; padding: 10px 12px; border-radius: 8px; background: #fff3e5; color: #a6560d; font-size: 13.5px; line-height: 1.5; }
+.dv-warn svg { flex: none; margin-top: 2px; }
+.dv-event { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 4px; border: 0; border-bottom: 1px solid var(--line2); background: none; color: inherit; font-size: 13.5px; text-align: left; }
+.dv-event span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-sub { display: block; color: #738798; font-size: 12px; }
+.dv-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 18px; margin: 0 0 16px; }
+.dv-facts dt { color: #697f8e; font-size: 12.5px; }
+.dv-facts dd { margin: 2px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+.dv-readings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.dv-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 14px; }
+.dv-points { max-height: 52vh; overflow: auto; }
+.dv-points td { vertical-align: top; }
+.dv-points .form-error { display: block; font-style: normal; }
+.dv-errors { max-height: 260px; margin-top: 8px; overflow: auto; }
+.dv-good { padding: 10px 12px; border-radius: 8px; background: #e9f8f5; color: #007566; }
+/* 内容比一屏高，整页滚动，不把台账压扁 */
+.tab-page > .dv-page { flex: none !important; grid-auto-rows: max-content; }
+.dv-points .link-btn { white-space: nowrap; }
+.dv-page > .card > .card-b, .dv-page .data-table, .dv-page .data-table > .ldwrap { flex: none !important; }
