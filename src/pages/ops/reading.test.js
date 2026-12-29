@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { isNumber, normal, offset, reading } from './reading'
+import { axisRange, isNumber, normal, offset, reading } from './reading'
 
 test('读数显示成中文，不补 0，不露英文', () => {
   expect(reading({ code: 'mode', text: 'COOL' })).toEqual({ value: '制冷' })
@@ -20,4 +20,11 @@ test('范围和高低', () => {
   expect(offset({ value: 0, normalMin: 1 })).toBe('偏低')
   expect(offset({ value: null, normalMin: 1 })).toBe('')
   expect(isNumber({ code: 'switch', value: 1 })).toBe(false)
+})
+
+test('纵轴两头取整，不写 46.106 这样的刻度', () => {
+  expect(axisRange(46.106, 96)).toEqual([40, 100])
+  expect(axisRange(0.931, 0.968)).toEqual([0.93, 0.97])
+  expect(axisRange(-3.2, 4.1)).toEqual([-4, 5])
+  expect(axisRange(20, 20)).toEqual([19, 21])
 })

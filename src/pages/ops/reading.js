@@ -44,3 +44,11 @@ export function offset({ value, normalMin, normalMax }) {
 export const live = (status) => status !== 'OFFLINE' && status !== 'UNKNOWN'
 
 export const place = (d) => text([d.buildingName, d.floorName, d.roomName].filter(Boolean).join(' · '))
+
+/** 纵轴的起止值，按读数的跨度往外取整 */
+export function axisRange(lo, hi) {
+  if (lo === hi) return [Math.floor(lo) - 1, Math.ceil(hi) + 1]
+  const p = Math.floor(Math.log10(hi - lo))
+  const out = (v, round) => +(round(+(v / 10 ** p).toFixed(6)) * 10 ** p).toFixed(Math.max(0, -p))
+  return [out(lo, Math.floor), out(hi, Math.ceil)]
+}

@@ -4,7 +4,7 @@ import { Empty, ErrorBox, Loading, Seg } from '../../components/base'
 import { pointHistory } from '../../api/iot'
 import { dateTime } from '../../format'
 import { useLoad } from '../power/useLoad'
-import { normal } from './reading'
+import { axisRange, normal } from './reading'
 
 const RANGES = { h1: ['1 小时', 1, 'minute'], h24: ['24 小时', 24, 'hour'], d7: ['7 天', 168, 'hour'] }
 
@@ -46,6 +46,7 @@ function draw(items, point, range) {
   // 限值离读数太远就不画，免得把曲线压成一条直线
   const span = Math.max(hi - lo, Math.abs(hi) * 0.2, 1)
   const near = limits.filter((v) => v > lo - span * 3 && v < hi + span * 3)
+  const [min, max] = axisRange(Math.min(lo, ...near), Math.max(hi, ...near))
   const from = range === 'h1' ? 11 : 5
   return {
     animation: false,
@@ -53,7 +54,7 @@ function draw(items, point, range) {
     tooltip: { ...C.tip, confine: true, valueFormatter: (v) => (v == null ? '没有读数' : `${Number(v).toFixed(2)} ${point.unit || ''}`) },
     xAxis: { type: 'category', ...C.axis, data: items.map((i) => dateTime(i.time).slice(from, 16)), boundaryGap: false },
     yAxis: { type: 'value', ...C.axis, splitNumber: 3, scale: true,
-      min: near.length ? (v) => Math.min(v.min, ...near) : undefined, max: near.length ? (v) => Math.max(v.max, ...near) : undefined },
+      ...(near.length && known.length ? { min, max } : {}) },
     series: [{
       name: point.name, type: 'line', smooth: 0.2, data: values, connectNulls: false, color: C.sg, lineStyle: { width: 2.2 },
       showSymbol: known.length < 40, symbolSize: 5, areaStyle: { color: grad(C.sg, 0.16) },
