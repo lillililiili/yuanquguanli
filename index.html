@@ -4,8 +4,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <script>
-  // 小屏触控设备完整展示桌面工作区，保留浏览器双指缩放。
-  if (matchMedia('(max-width: 1099px) and (pointer: coarse)').matches) {
+  // 平板按电脑宽度显示，可以双指放大。手机按页面定，见 App.jsx
+  if (matchMedia('(max-width: 1099px) and (pointer: coarse)').matches && Math.min(screen.width, screen.height) >= 768) {
     document.querySelector('meta[name="viewport"]').content = 'width=1366'
   }
 </script>

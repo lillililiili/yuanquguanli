@@ -22,7 +22,7 @@ description: 写或改页面、弹窗、筛选栏、图表、导出前读，交�
 | 实时数据 | `subscribe` 收推送；只能定时取的用 `usePolling`，切到后台自动停 |
 | 加载、空、报错、无权限 | `Loading`、`Empty`、`ErrorBox`、`NoPermission` |
 
-正式页面不许引用 `src/store.js`、`src/data/`、`components/common.jsx`。假页面里能留用的组件，复制到自己的页面目录，去掉假数据再用。
+页面里不许写死业务数字，也不许放样例数据。
 
 ## 2. 文案
 

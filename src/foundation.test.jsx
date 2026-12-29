@@ -27,12 +27,11 @@ describe('权限和导航', () => {
     { page: 'ops', tab: 'devices', need: 'ops:view' },
     { page: 'ops', tab: 'orders', need: ['ops:view', 'event:dispatch'] },
   ]
-  it('正式版只显示做好的页面，本机开发把没做好的也列出来', () => {
-    const all = [...NAV, ...OTHER]
-    const names = (perms, dev) => openPages(all, tabs, perms, dev).map((p) => p.key)
-    expect(names(['ops:view', 'power:view'], false)).toEqual(['ops'])
-    expect(names(['power:view'], false)).toEqual([])
-    expect(names(['power:view'], true)).toEqual(['power', 'mobile'])
+  it('有一个页签能看，导航里才有这一页', () => {
+    const names = (perms) => openPages([...NAV, ...OTHER], tabs, perms).map((p) => p.key)
+    expect(names(['ops:view', 'power:view'])).toEqual(['ops'])
+    expect(names(['event:dispatch'])).toEqual(['ops'])
+    expect(names(['power:view'])).toEqual([])
   })
   it('地址里认出页签和参数', () => {
     expect(pickTab(tabs, ['orders', '12'])).toEqual({ tab: tabs[1], params: ['12'] })

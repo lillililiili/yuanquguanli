@@ -29,7 +29,7 @@ export function CategoryIcon({ code, size = 18, className = 'ico' }) {
   )
 }
 
-export const placeOf = (e) => [e.buildingName, e.floorName, e.roomName].filter(Boolean).join(' ') || '位置未知'
+export const placeOf = (e) => [e.buildingName, e.floorName, e.roomName].filter(Boolean).join(' ')
 
 export const reading = (value, unit) => (value == null ? null : value + (unit || ''))
 
@@ -48,7 +48,7 @@ export function EventRow({ e, on, onClick }) {
       <CategoryIcon code={e.category} />
       <div className="grow">
         <div className="t">{e.title}</div>
-        <div className="p">{placeOf(e)}</div>
+        {placeOf(e) && <div className="p">{placeOf(e)}</div>}
         {e.triggerValue != null && (
           <div className="ev-snapshot"><span>触发值</span><b>{reading(e.triggerValue, e.unit)}</b></div>
         )}
