@@ -152,7 +152,7 @@
 .sc-tools button svg{width:1.18em;height:1.18em}
 .sc-legend{color:#b5d5e6;display:flex;align-items:center;justify-content:center;gap:1.4em;margin:-1.45em auto .1em;font-size:.87em;min-height:1.65em;z-index:3;pointer-events:none}
 .sc-legend span{display:flex;align-items:center;gap:.55em}
-.sc-legend span+span:last-child{border-left:1px solid #3b5c68;padding-left:1.3em;color:#98b8c8}
+.sc-legend span+span:last-child:not(:has(i)){border-left:1px solid #3b5c68;padding-left:1.3em;color:#98b8c8}
 .sc-legend i{width:.63em;height:.63em;display:block;border-radius:1px;box-shadow:0 0 7px #61dfcf77}
 .sc-playback,.sc-context{display:flex;flex:none;gap:.9em;align-items:center;justify-content:center;background-color:#0a2233;border:1px solid #173b4c;border-radius:5px;padding:0 1.1em;height:max(46px,7.1vh);color:#9dbecc}
 .sc-context button{color:var(--aqua)!important;font-size:.96em!important;margin-left:1.4em}

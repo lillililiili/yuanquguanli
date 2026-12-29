@@ -5,11 +5,13 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.hengyuan.park.common.db.BaseEntity;
+import com.hengyuan.park.m07power.PowerReadings.DayPeak;
 import com.hengyuan.park.m07power.PowerTypes.Metric;
 import com.hengyuan.park.m07power.PowerTypes.NodeType;
 import com.hengyuan.park.m07power.PowerTypes.PlanStatus;
 import com.hengyuan.park.m07power.PowerTypes.StorageMode;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
@@ -85,6 +87,17 @@ final class Tables {
         SELECT minute_at AS minute, load_kw FROM power_minutely
         WHERE minute_at >= #{from} AND minute_at < #{to} AND load_kw IS NOT NULL ORDER BY load_kw DESC, minute_at LIMIT 1""")
     LoadMeasured peak(@Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
+
+    /** 每天负荷最高的那一分钟。没有数的日子也占一行。 */
+    @Select("""
+        SELECT g::date AS date, m.load_kw AS max_kw, m.minute_at AS max_at
+        FROM generate_series(#{from}::date, #{to}::date - 1, interval '1 day') g
+          LEFT JOIN LATERAL (SELECT load_kw, minute_at FROM power_minutely
+            WHERE minute_at >= g::timestamp AT TIME ZONE 'Asia/Shanghai'
+              AND minute_at < (g::timestamp + interval '1 day') AT TIME ZONE 'Asia/Shanghai' AND load_kw IS NOT NULL
+            ORDER BY load_kw DESC, minute_at LIMIT 1) m ON true
+        ORDER BY 1""")
+    List<DayPeak> dailyPeaks(@Param("from") LocalDate from, @Param("to") LocalDate to);
 
     /** 同一分钟的读数分几批到，合到一行里。 */
     @Insert("""

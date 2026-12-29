@@ -2,7 +2,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '../../components/Icon'
 import { getFloor, listBuildings } from '../../api/asset'
-import { energyLoadCurve } from '../../api/energy'
+import { accessSummary } from '../../api/access'
+import { energyLoadCurve, energySummary } from '../../api/energy'
+import { powerSummary } from '../../api/power'
 import { subscribe } from '../../api/push'
 import { overviewHome, overviewMap } from '../../api/overview'
 import { overviewScreen } from '../../api/screen'
@@ -85,6 +87,9 @@ export default function Screen({ params }) {
 
   const home = useKept(overviewHome, 15_000)
   const map = useKept(overviewMap, 15_000)
+  const now = useKept(powerSummary, 15_000)
+  const used = useKept(() => energySummary(), 60_000)
+  const gate = useKept(() => accessSummary(), 15_000)
   const eight = useKept(overviewScreen, 60_000)
   const park = useParkLoad()
   const list = useKept(listBuildings, 600_000)
@@ -92,13 +97,13 @@ export default function Screen({ params }) {
   const canEvents = open('event:view')
   useEffect(() => {
     if (!canEvents) return
-    let timer
+    let timer = null
     const soon = () => {
-      clearTimeout(timer)
-      timer = setTimeout(() => {
+      timer ??= setTimeout(() => {
+        timer = null
         home.reload()
         map.reload()
-      }, 500)
+      }, 1000) // 几条推送连着来，1 秒最多取一次
     }
     const stop = subscribe('event', soon, soon)
     return () => {
@@ -210,7 +215,8 @@ export default function Screen({ params }) {
   }, [])
 
   // —— 图上的标签 ——
-  const { power, access } = home.data || {}
+  const power = now.data
+  const access = gate.data
   const zones = access?.spaceTotal == null ? null : eight.data?.parkingZones
   const alarm = (count, urgent) => [`${count} 条告警`, urgent ? RISK : WARN]
   const pinOf = (x) => {
@@ -240,7 +246,7 @@ export default function Screen({ params }) {
       return { code: x.code, name: x.name, value, tone: layer === 'parking' && x.code === picked ? WARN : tone }
     }),
     { code: PARKING, name: '停车场', tone: zones ? INFO : NONE,
-      value: ['safety', 'device'].includes(layer) ? '' : zones ? `空余 ${num(access.spaceFree)} 位` : home.data ? '未接入' : '—' },
+      value: ['safety', 'device'].includes(layer) ? '' : zones ? `空余 ${num(access.spaceFree)} 位` : access ? '未接入' : '—' },
   ]
   const energyLines = useMemo(() => layer === 'energy' && {
     loads: Object.fromEntries(buildings.filter((x) => x.code !== 'E1').map((x) => [x.code, x.kw])),
@@ -256,7 +262,7 @@ export default function Screen({ params }) {
   }[layer]
 
   // —— 断线 ——
-  const blocks = [home, map, eight, park, list]
+  const blocks = [home, map, now, used, gate, eight, park, list]
   const broken = blocks.filter((x) => x.error)
   const lastAt = Math.min(...broken.map((x) => x.at ?? Infinity))
   const stale = broken.length ? (Number.isFinite(lastAt) ? `数据停在 ${dateTime(lastAt).slice(11, 16)}，正在重连` : '取不到数据，正在重连') : ''
@@ -268,7 +274,7 @@ export default function Screen({ params }) {
       <Header back={params.length ? params.map(encodeURIComponent).join('/') : 'home'} stale={stale} />
       <div className="sc-grid">
         <aside className="sc-side sc-left">
-          <Overview home={home.data} openTotal={openTotal} open={open} />
+          <Overview {...{ power, openTotal, open }} energy={used.data} device={home.data?.device} />
           <Trend {...{ times, today, before, hours, cursor: seen }} now={power?.loadKw} setHours={setHours}
             onTime={(t) => {
               if (layer !== 'energy' || mode !== 'campus') chooseLayer('energy')

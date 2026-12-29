@@ -206,9 +206,10 @@ interface IotMapper {
 
   @Select("""
       SELECT s.code, s.name, s.vendor, coalesce(d.total, 0) AS device_count, coalesce(d.online, 0) AS online_count,
-        round(100.0 * d.online / nullif(d.total, 0), 1) AS online_rate_pct, g.online AS gateway_online, g.last_seen_at
+        CASE WHEN d.reported THEN round(100.0 * d.online / d.total, 1) END AS online_rate_pct, g.online AS gateway_online, g.last_seen_at
       FROM subsystems s
-        LEFT JOIN (SELECT subsystem_id, count(*)::int AS total, count(*) FILTER (WHERE connection = 'ONLINE')::int AS online
+        LEFT JOIN (SELECT subsystem_id, count(*)::int AS total, count(*) FILTER (WHERE connection = 'ONLINE')::int AS online,
+            bool_or(connection <> 'UNKNOWN') AS reported
           FROM v_device_state GROUP BY 1) d ON d.subsystem_id = s.id
         LEFT JOIN (SELECT subsystem_id, bool_and(online) AS online, max(last_seen_at) AS last_seen_at
           FROM gateways WHERE deleted_at IS NULL GROUP BY 1) g ON g.subsystem_id = s.id

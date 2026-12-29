@@ -26,8 +26,7 @@ export function More({ to, children }) {
 }
 
 /** open(权限) 有权限才返回 true，没权限的数能看、不能点 */
-export function Overview({ home, openTotal, open }) {
-  const { power, energy, device } = home || {}
+export function Overview({ power, energy, device, openTotal, open }) {
   const items = [
     ['Zap', '实时负荷', num(power?.loadKw, 1), 'kW', open('energy:view') && '#/energy'],
     ['Server', '设备在线率', num(device?.onlineRatePct, 2), '%', open('ops:view') && '#/ops/devices'],
@@ -185,7 +184,7 @@ export function BuildingPanel({ b, buildings, f, floors, layer, detail, onPick, 
 export function ParkingPanel({ access, zones, zone, onZone, more }) {
   return (
     <Section title="停车场分区" extra={<More to={more}>通行管理</More>}>
-      {!zones ? <div className="sc-empty">停车系统未接入</div> : (
+      {!zones ? <div className="sc-empty">{access ? '停车系统未接入' : '—'}</div> : (
         <div className="sc-parking">
           <strong>{num(access.spaceFree)} <small>空余车位 / {num(access.spaceTotal)}</small></strong>
           {zones.map((z) => (

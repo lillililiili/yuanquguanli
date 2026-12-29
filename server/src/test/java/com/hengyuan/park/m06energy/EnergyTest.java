@@ -558,9 +558,26 @@ class EnergyTest extends ApiTestBase {
   }
 
   @Test
+  void 每天最高负荷_按北京时间分天_没数的日子也占一行() throws Exception {
+    db.update("INSERT INTO power_minutely (minute_at, load_kw, quality) VALUES (?, 700, 'GOOD'), (?, 885.5, 'GOOD'), (?, 640, 'GOOD')",
+        at(0, "00:00"), at(0, "15:20"), at(0, "23:59"));
+    try {
+      JsonNode items = get("/energy/load-daily?startDate=" + DAY.minusDays(1) + "&endDate=" + DAY.plusDays(1)).get("items");
+      assertThat(items).hasSize(2);
+      assertThat(items.get(0).get("date").asString()).isEqualTo(DAY.minusDays(1).toString());
+      num(items.get(0).get("maxKw"), null);
+      assertThat(items.get(0).get("maxAt").isNull()).isTrue();
+      num(items.get(1).get("maxKw"), "885.5");
+      assertThat(items.get(1).get("maxAt").asString()).startsWith(DAY + "T15:20");
+    } finally {
+      db.update("DELETE FROM power_minutely WHERE minute_at >= ? AND minute_at < ?", at(0, "00:00"), at(1, "00:00"));
+    }
+  }
+
+  @Test
   void 综合态势能看汇总_曲线_分项() throws Exception {
     Client home = as("viewer");
-    for (String p : List.of("summary", "load-curve", "by-category")) {
+    for (String p : List.of("summary", "load-curve", "load-daily", "by-category", "by-building")) {
       assertThat(home.call("GET", "/energy/" + p, null).code()).as(p).isZero();
     }
     assertThat(home.call("GET", "/energy/flow", null).code()).isEqualTo(ErrorCode.FORBIDDEN.code);
