@@ -7,7 +7,7 @@ import { latest } from '../../api/iot'
 import { parkingSpaces } from '../../api/access'
 import { go } from '../../bus'
 import { dateTime, num } from '../../format'
-import { EVENT_ICON, GOOD, levelTone, loadTone } from './sites'
+import { EVENT_ICON, GOOD, isSafety, levelTone, loadTone } from './sites'
 import { useKept } from './useKept'
 
 const clock = (t) => dateTime(t).slice(11, 16)
@@ -29,7 +29,7 @@ export function More({ to, children }) {
 export function Overview({ power, energy, device, openTotal, open }) {
   const items = [
     ['Zap', '实时负荷', num(power?.loadKw, 1), 'kW', open('energy:view') && '#/energy'],
-    ['Server', '设备在线率', num(device?.onlineRatePct, 2), '%', open('ops:view') && '#/ops/devices'],
+    ['Server', '设备在线率', num(device?.onlineRatePct, 1), '%', open('ops:view') && '#/ops/devices'],
     ['Sun', '光伏发电功率', num(power?.pvKw, 1), 'kW', open('power:view') && '#/power'],
     ['BellRing', '待处理告警', num(openTotal), '条', open('event:view') && '#/events'],
   ]
@@ -155,7 +155,7 @@ export function BuildingPanel({ b, buildings, f, floors, layer, detail, onPick, 
             {row('视频在线', online(b.camera))}
             {row('消防在线', online(b.fire))}
             {row('门禁在线', online(b.door))}
-            {row('本楼告警', num(b.openEventCount), '条')}
+            {row('安防消防告警', num(b.byCategory?.filter((c) => isSafety(c.category)).reduce((n, c) => n + c.count, 0)), '条')}
           </>
         ) : layer === 'device' ? (
           <>
@@ -242,7 +242,7 @@ export function Events({ title, items, total, current, onLocate, canOpen }) {
             <button key={e.id} className={on ? 'on' : ''} aria-pressed={on} style={{ '--tone': tone }}
               title={on && canOpen ? '查看事件' : '在图上定位'} onClick={() => (on && canOpen ? go('#/events/pending/' + e.id) : onLocate(e))}>
               <i><Icon name={EVENT_ICON[e.category] || 'Bell'} /></i>
-              <div><b>{e.title}</b><span>{[e.place, when(e.occurredAt)].filter(Boolean).join(' · ')}</span></div>
+              <div><b>{e.title}</b><span>{e.place && <em>{e.place}</em>}<time>{e.place && ' · '}{when(e.occurredAt)}</time></span></div>
               <small>{on && canOpen ? <>查看事件<Icon name="ChevronRight" /></> : e.statusText}</small>
             </button>
           )
