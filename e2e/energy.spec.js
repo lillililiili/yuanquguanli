@@ -39,12 +39,8 @@ async function open(page, username = 'dispatcher') {
 }
 
 test.beforeAll(() => {
-  // 视图由 M02 建，还没合并时先建一个；测点也先挂一个在第一台设备上
-  sql(`DO $$ BEGIN IF to_regclass('v_device_point') IS NULL THEN
-      CREATE VIEW v_device_point AS SELECT p.id AS point_id, p.device_id, p.code, p.name, p.unit, d.name AS device_name, d.asset_no,
-        d.building_id, d.floor_id FROM device_points p JOIN devices d ON d.id = p.device_id WHERE p.deleted_at IS NULL AND d.deleted_at IS NULL;
-    END IF; END $$;
-    INSERT INTO device_points (device_id, code, name, unit) SELECT id, 'e2e_kwh', '测试累计电量', 'kWh' FROM devices ORDER BY id LIMIT 1 ON CONFLICT DO NOTHING`)
+  // 单独挂一个测点，登记电表时选它
+  sql(`INSERT INTO device_points (device_id, code, name, unit) SELECT id, 'e2e_kwh', '测试累计电量', 'kWh' FROM devices ORDER BY id LIMIT 1 ON CONFLICT DO NOTHING`)
 })
 test.afterAll(() => {
   clean()
