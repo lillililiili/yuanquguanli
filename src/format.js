@@ -14,6 +14,9 @@ export function dateTime(v) {
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`
 }
 
+/** 北京时间的日期 YYYY-MM-DD。offset 是往后几天，-1 是昨天 */
+export const day = (offset = 0) => dateTime(Date.now() + offset * 86400_000).slice(0, 10)
+
 /** 数字带千分位。digits 是小数位数，见 CONTEXT.md 第 4 节 */
 export function num(v, digits = 0) {
   if (v == null || v === '' || !Number.isFinite(Number(v))) return NONE

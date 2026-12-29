@@ -74,17 +74,6 @@ function Header({ page, user, permissions, onPassword, onLogout }) {
         ))}
       </nav>
       <div className="htools">
-        {DEV && (
-          <>
-            <button className="open-park-screen" title="园区大屏（假数据）" onClick={() => go('#/screen/' + (page || 'home'))}>
-              <Icon name="Monitor" size={16} />
-              <span>大屏</span>
-            </button>
-            <button className="hbtn" onClick={() => ui.emit('openAI')} title="AI 助手（假数据）">
-              <Icon name="Sparkles" size={19} />
-            </button>
-          </>
-        )}
         {HEADER_TOOLS.filter((t) => can(permissions, t.need)).map((t, i) => <t.Component key={i} />)}
         <Clock />
         {can(permissions, 'system:manage') && (

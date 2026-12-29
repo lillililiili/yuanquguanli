@@ -1,0 +1,35 @@
+/* 综合态势。指标卡、告警行、卡片标题的样子在 theme.css */
+#root .hm-page { grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+#root .hm-main { display: grid; grid-template-rows: minmax(var(--park-min), 1fr) var(--plot-height); min-height: 0; }
+.hm-main #home-map { padding: 0; overflow: hidden; }
+.hm-charts { display: grid; grid-template-columns: 1.42fr 1fr; gap: var(--spacing); min-width: 0; min-height: 0; grid-row: 2; }
+.hm-main #home-alerts { grid-area: 1 / 2 / span 2; }
+
+.hm-page a { color: inherit; text-decoration: none; }
+.hm-page div.kpi { cursor: default; }
+.hm-page div.kpi:hover { transform: none; box-shadow: var(--sh); }
+.hm-page a.kpi:focus-visible, .hm-page a.al:focus-visible { outline: 2px solid var(--sg-500); outline-offset: -2px; }
+.hm-page .kpi .grow { overflow: hidden; }
+.hm-page a.link { color: var(--t3); }
+.hm-page a.link:hover { color: var(--sg-600); }
+
+.hm-share { display: flex; align-items: center; height: 100%; gap: 12px; }
+.hm-share .ldwrap { flex: 1; min-width: 0; }
+.hm-share ul { flex: 1; display: grid; gap: clamp(8px, 0.9vw, 18px); margin: 0; padding: 0; list-style: none; font-size: clamp(12px, 0.98vw, 20px); color: var(--t2); }
+.hm-share li { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.hm-share li i { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+.hm-share li b { margin-left: auto; color: var(--t1); font-size: 1.1em; }
+
+.hm-main #home-alerts .card-h .tag { width: auto; min-width: 1.7em; padding: 0 0.45em; border-radius: 1em; }
+.hm-main #home-alerts .card-b { overflow: auto; }
+.hm-page .hm-main #home-alerts .al { flex: none; min-height: clamp(58px, 4.6vw, 92px); max-height: none; }
+.hm-main #home-alerts div.al { cursor: default; }
+.hm-main #home-alerts .al .t { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-main #home-alerts .al .tag { display: flex; width: fit-content; margin: 6px 0 0 auto; }
+
+/* 竖着的屏幕：地图、曲线、告警从上往下排 */
+@media (max-aspect-ratio: 11/10) {
+  #root .hm-page { height: auto; }
+  #root .hm-main { grid-template-rows: 65vw 30vw auto; }
+  .hm-main #home-alerts { grid-area: 3 / 1; }
+}

@@ -20,6 +20,7 @@ import com.hengyuan.park.m06energy.Tables.TargetMapper;
 import com.hengyuan.park.m06energy.Tables.UsageMapper;
 import com.hengyuan.park.m07power.DataQuality;
 import com.hengyuan.park.m07power.PowerReadings;
+import com.hengyuan.park.m07power.PowerReadings.DayPeak;
 import com.hengyuan.park.m07power.PowerReadings.LoadPoint;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -113,6 +114,11 @@ class EnergyService {
     return new LoadCurve(limits.at(at), power.loadCurve(d), f.isEmpty() ? null
         : new Forecast(f.getFirst().generatedAt(), f.getFirst().modelName(),
             f.stream().map(r -> new ForecastPoint(r.time(), r.forecastKw())).toList()));
+  }
+
+  Items<DayPeak> loadDaily(LocalDate startDate, LocalDate endDate) {
+    Range r = range(startDate, endDate, 7);
+    return new Items<>(power.dailyPeaks(r.from(), r.to()));
   }
 
   /** 四项都列出来，没数的是空的。占比按有数的几项算。 */

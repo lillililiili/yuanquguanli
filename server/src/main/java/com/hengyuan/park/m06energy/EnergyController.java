@@ -13,6 +13,7 @@ import com.hengyuan.park.m06energy.StrategyService.StrategyView;
 import com.hengyuan.park.m06energy.Tables.BuildingRow;
 import com.hengyuan.park.m06energy.Tables.FloorRow;
 import com.hengyuan.park.m06energy.Tables.HourRow;
+import com.hengyuan.park.m07power.PowerReadings.DayPeak;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
@@ -48,6 +49,14 @@ class EnergyController {
   }
 
   @RequirePermission(value = {Permission.ENERGY_VIEW, Permission.HOME_VIEW}, any = true)
+  @GetMapping("/load-daily")
+  ApiResponse<EnergyService.Items<DayPeak>> loadDaily(
+      @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate startDate,
+      @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate endDate) {
+    return ApiResponse.ok(energy.loadDaily(startDate, endDate));
+  }
+
+  @RequirePermission(value = {Permission.ENERGY_VIEW, Permission.HOME_VIEW}, any = true)
   @GetMapping("/by-category")
   ApiResponse<EnergyService.ByCategory> byCategory(
       @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate startDate,
@@ -62,7 +71,7 @@ class EnergyController {
     return ApiResponse.ok(energy.hourly(date, category));
   }
 
-  @RequirePermission(value = {Permission.ENERGY_VIEW, Permission.TWIN_VIEW}, any = true)
+  @RequirePermission(value = {Permission.ENERGY_VIEW, Permission.TWIN_VIEW, Permission.HOME_VIEW}, any = true)
   @GetMapping("/by-building")
   ApiResponse<EnergyService.Items<BuildingRow>> byBuilding(
       @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate date) {

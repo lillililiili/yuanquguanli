@@ -170,8 +170,9 @@ class EventService implements EventFlow, EventDirectory {
   public List<OpenEvent> open() {
     return events.selectList(where(new EventFilter(null, null, Scope.OPEN, null, null, null, null, null, null, null), Auth.user())
         .orderByDesc("occurred_at", "id")).stream()
-        .map(e -> new OpenEvent(e.id, e.eventNo, e.title, e.category.name(), e.level.name(), e.deviceId, e.buildingId,
-            e.floorId, e.roomId, e.occurredAt)).toList();
+        .map(e -> new OpenEvent(e.id, e.eventNo, e.title, e.category.name(), e.category.text(), e.level.name(), e.level.text(),
+            e.status.name(), e.status.text(), e.deviceId, e.buildingId, e.floorId, e.roomId, e.place().isEmpty() ? null : e.place(),
+            e.occurredAt)).toList();
   }
 
   // ———— 新建 ————
