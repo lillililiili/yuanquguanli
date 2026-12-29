@@ -1,9 +1,9 @@
-"""把后端 jar 里只给开发用的东西去掉：本机配置、假数据、过闸模拟器。"""
+"""把后端 jar 里只给开发用的东西去掉：本机配置和假数据。"""
 import re
 import sys
 import zipfile
 
-DEV_ONLY = re.compile(r"^BOOT-INF/classes/(application-dev\.yml|db/devdata/.*|.*/AccessSimulator(\$.*)?\.class)$")
+DEV_ONLY = re.compile(r"^BOOT-INF/classes/(application-dev\.yml|db/devdata/.*)$")
 
 src, dst = sys.argv[1:3]
 removed = []

@@ -22,7 +22,7 @@ echo "== 后端"
 echo "== 镜像"
 cp -r "$HERE/server" "$HERE/web" "$W/"
 cp -r dist "$W/web/dist"
-# 开发用的假数据、本机配置、过闸模拟器不进正式包
+# 开发用的假数据和本机配置不进正式包
 python3 "$HERE/strip_jar.py" server/target/park-server.jar "$W/server/park-server.jar"
 docker build -q --platform linux/amd64 -t "park-server:$VERSION" "$W/server"
 docker build -q --platform linux/amd64 -t "park-web:$VERSION" "$W/web"
