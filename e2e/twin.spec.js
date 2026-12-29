@@ -36,6 +36,11 @@ test('从园区一层层点到设备，数和台账对得上，刷新还在', as
   await expect(page.locator('.tw-building', { hasText: '储能站' })).toContainText('未装表')
   await checkPage(page)
 
+  // 地图上点楼栋也能进去
+  const pin = page.locator('.tw-map').getByRole('button', { name: /研发中心/ })
+  await pin.click()
+  await expect(page.locator('.park-building h3')).toHaveText('研发中心')
+  await page.goBack()
   await office.click()
   await expect(page.locator('.tw-facts')).toContainText(`设备${total}台`)
   await expect(page.locator('.tw-event')).toContainText('办公室温度偏高')
