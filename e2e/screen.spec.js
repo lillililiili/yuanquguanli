@@ -116,6 +116,29 @@ test('告警点一下在图上定位，再点进事件，能回到大屏前的�
   expect(errors).toEqual([])
 })
 
+test('安防图层两边告警数一样；选中的告警时间看得全', async ({ page }) => {
+  const errors = watch(page)
+  feed()
+  addEvent('EV-E2E-905', '环境温度过高', { category: 'ENVIRONMENT', building: 'B1', minutes: 0 })
+  sql(`UPDATE events SET room_name_snapshot = '综合调度运行检修办公室' WHERE event_no = 'EV-E2E-905';
+    DELETE FROM device_states;
+    INSERT INTO device_states (device_id, connection, display_status) SELECT id, CASE WHEN n = 1 THEN 'OFFLINE' ELSE 'ONLINE' END, CASE WHEN n = 1 THEN 'OFFLINE' ELSE 'ONLINE' END
+      FROM (SELECT id, row_number() OVER (ORDER BY id) n FROM devices WHERE deleted_at IS NULL LIMIT 7) d`)
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await show(page)
+  await expect(page.locator('.sc-kpis button', { hasText: '设备在线率' })).toContainText('0.5 %') // 接口只给一位小数，和其他页面一样
+  await page.locator('.sc-alerts button').click()
+  const time = page.locator('.sc-alerts time')
+  await expect(time).toHaveText(/\d\d:\d\d:\d\d/)
+  expect(await time.evaluate((e) => e.getBoundingClientRect().right <= e.parentElement.getBoundingClientRect().right + 1)).toBe(true)
+  await page.getByRole('button', { name: '安防消防' }).click()
+  await expect(pin(page, 'B1')).toContainText('没有告警')
+  await expect(page.locator('.sc-floor-kpis')).toContainText('安防消防告警0 条')
+  await checkPage(page)
+  sql('DELETE FROM device_states')
+  expect(errors).toEqual([])
+})
+
 test('断网留着上一次的数，通了自己恢复', async ({ page }) => {
   const errors = watch(page, [/ERR_FAILED|ERR_INTERNET/])
   feed()

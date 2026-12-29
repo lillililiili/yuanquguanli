@@ -114,7 +114,8 @@
 .sc-alerts button div{min-width:0;flex:1}
 .sc-alerts button div>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sc-alerts button b{font-size:.96em;font-weight:500}
-.sc-alerts button span{font-size:.8em;color:#97bacc;margin-top:.2em}
+.sc-alerts button span{font-size:.8em;color:#97bacc;margin-top:.2em;display:flex;white-space:pre}
+.sc-alerts button em{font-style:normal;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .sc-alerts button small{font-size:.8em;color:var(--tone);white-space:nowrap}
 .sc-empty{flex:1;color:var(--sky);text-align:center;align-content:center}
 .sc-alerts .sc-empty{grid-row:1/4}

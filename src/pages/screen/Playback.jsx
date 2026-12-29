@@ -6,6 +6,21 @@ import { levelTone } from './sites'
 
 const clock = (t) => dateTime(t).slice(11, 16)
 
+/** 告警在回放条上的位置，挨得太近的并成一个。events 从新到旧 */
+export function dotsOf(events, times, width) {
+  const dots = []
+  const [first, end] = [times[0], times.at(-1)]
+  for (const e of [...events].reverse()) {
+    const pos = (Date.parse(e.occurredAt) - first) / (end - first)
+    if (!(pos >= 0)) continue
+    // 负荷要晚 5 到 10 分钟，这中间发生的画在最右边
+    const prev = dots.at(-1)
+    if (prev && Math.abs(prev.pos - Math.min(1, pos)) * width < 18) prev.items.push(e)
+    else dots.push({ pos: Math.min(1, pos), items: [e] })
+  }
+  return dots
+}
+
 export default function Playback({ times, cursor, setCursor, events, onLocate }) {
   const rail = useRef(null)
   const [width, setWidth] = useState(0)
@@ -38,14 +53,7 @@ export default function Playback({ times, cursor, setCursor, events, onLocate })
   }, [group])
 
   if (last < 1) return <div className="sc-playback" ref={rail}>暂无负荷记录</div>
-  const dots = []
-  for (const e of [...events].reverse()) {
-    const pos = (Date.parse(e.occurredAt) - times[0]) / (times[last] - times[0])
-    if (!(pos >= 0 && pos <= 1.03)) continue // 最后 5 分钟里刚发生的也画上
-    const prev = dots.at(-1)
-    if (prev && Math.abs(prev.pos - Math.min(1, pos)) * width < 18) prev.items.push(e)
-    else dots.push({ pos: Math.min(1, pos), items: [e] })
-  }
+  const dots = dotsOf(events, times, width)
   const jump = (e) => {
     setGroup(null)
     setPlaying(false)
