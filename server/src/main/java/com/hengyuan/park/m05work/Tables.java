@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.annotation.Version;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.hengyuan.park.common.db.BaseEntity;
+import com.hengyuan.park.common.db.SoftDeleteEntity;
 import com.hengyuan.park.m05work.Enums.*;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -48,6 +49,26 @@ final class Tables {
     public String idempotencyKey;
   }
 
+  @TableName("maintenance_plans")
+  static class Plan extends SoftDeleteEntity {
+    public String name;
+    public Long deviceId;
+    public String content;
+    public Integer cycleDays;
+    public LocalDate nextDueOn;
+    public Long defaultAssigneeId;
+    public Boolean enabled;
+  }
+
+  @Mapper
+  interface MaintenancePlanMapper extends BaseMapper<Plan> {
+    @Select("SELECT * FROM maintenance_plans WHERE id = #{id} AND deleted_at IS NULL FOR UPDATE")
+    Plan lock(@Param("id") long id);
+
+    @Select("SELECT id FROM maintenance_plans WHERE deleted_at IS NULL AND enabled AND next_due_on <= #{today} ORDER BY id")
+    List<Long> due(@Param("today") LocalDate today);
+  }
+
   @TableName("work_order_logs")
   static class OrderLog extends BaseEntity {
     public Long workOrderId;
@@ -61,6 +82,15 @@ final class Tables {
 
   @Mapper
   interface OrderMapper extends BaseMapper<Order> {
+    record Load(Long assigneeId, Integer openCount, Integer doneToday) {}
+
+    @Select("""
+        SELECT assignee_id, count(*) FILTER (WHERE status IN ('PENDING_ACCEPT','PROCESSING'))::int AS open_count,
+          count(*) FILTER (WHERE status = 'COMPLETED')::int AS done_today
+        FROM work_orders WHERE status IN ('PENDING_ACCEPT','PROCESSING') OR completed_at >= #{today}
+        GROUP BY assignee_id""")
+    List<Load> loads(@Param("today") OffsetDateTime today);
+
     @Select("SELECT * FROM work_orders WHERE id = #{id} FOR UPDATE")
     Order lock(@Param("id") long id);
 
