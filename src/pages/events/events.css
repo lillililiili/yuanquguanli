@@ -83,3 +83,6 @@
 .ev-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
 .ev-photos { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .ev-photos img { display: block; width: 104px; height: 78px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+.ev-range { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; color: #617988; font-size: 13px; }
+.ev-picks { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.ev-range .inp, .ev-picks .inp { min-width: 0; height: 34px; padding: 6px 7px; }

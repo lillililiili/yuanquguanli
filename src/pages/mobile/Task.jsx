@@ -165,9 +165,14 @@ function Result({ onSubmit }) {
           <figure key={p.url}><img src={p.url} alt={`照片 ${i + 1}`} /><button type="button" aria-label={`去掉照片 ${i + 1}`} onClick={() => remove(p)}><Icon name="X" size={14} /></button></figure>
         ))}
         {photos.length < MAX_PHOTOS && (
-          <label className="mo-add"><Icon name="Camera" size={22} />{reading ? '处理中…' : '加照片'}
-            <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={reading} onChange={pick} />
-          </label>
+          <>
+            <label className="mo-add"><Icon name="Camera" size={22} />{reading ? '处理中…' : '拍照'}
+              <input type="file" accept="image/*" capture="environment" disabled={reading} onChange={pick} />
+            </label>
+            <label className="mo-add"><Icon name="Images" size={22} />从相册选
+              <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={reading} onChange={pick} />
+            </label>
+          </>
         )}
       </div>
       <Once text="提交结果" disabled={reading} onClick={async () => submit()} />

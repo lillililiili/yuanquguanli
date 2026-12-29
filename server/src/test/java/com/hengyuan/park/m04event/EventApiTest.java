@@ -3,6 +3,8 @@ package com.hengyuan.park.m04event;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.hengyuan.park.ApiTestBase;
+import com.hengyuan.park.common.auth.CurrentUser;
+import com.hengyuan.park.common.auth.DataScope;
 import com.hengyuan.park.common.contract.AlarmReporter;
 import com.hengyuan.park.common.contract.AlarmReporter.Signal;
 import com.hengyuan.park.common.contract.ReadingsReceived;
@@ -28,6 +30,7 @@ import tools.jackson.databind.JsonNode;
 /** 事件从发现到归档，连同现场处置。 */
 class EventApiTest extends ApiTestBase {
   @Autowired AlarmReporter alarms;
+  @Autowired EventFacts facts;
   @Autowired ApplicationEventPublisher bus;
   @Autowired StringRedisTemplate redis;
   long building;
@@ -164,6 +167,57 @@ class EventApiTest extends ApiTestBase {
     e.get("timelines").forEach(t -> steps.add(t.get("action").asString()));
     assertThat(steps).containsExactly("发现", "研判", "通知", "派单", "接单", "到场", "提交结果", "复核退回", "提交结果", "复核通过", "归档");
     assertThat(act(duty, e, "false-alarm", Map.of("reason", "再改")).code()).isEqualTo(40902); // 归档后不能改
+  }
+
+  @Test
+  void 归档后能导出和下载归档包_助手拿到的数对得上() throws Exception {
+    JsonNode e = dispatched();
+    JsonNode o = ok(step(worker, order(e), "accept", Map.of(), key()));
+    o = ok(step(worker, o, "arrive", Map.of(), key()));
+    String photo = ok(upload(worker, "work_order", "现场/1.png", PNG)).get("id").asString();
+    ok(step(worker, o, "submit", Map.of("result", "换了<接触器>", "fileIds", List.of(photo)), key()));
+    String pack = "/events/" + e.get("id").asString() + "/package";
+    assertThat(duty.call("GET", pack, null).code()).isEqualTo(40902);
+    var today = java.time.LocalDate.now(com.hengyuan.park.common.json.JsonConfig.BEIJING);
+    var all = person("duty");
+    assertThat(facts.facts(today, all).get(0).data()).containsEntry("新增事件 件", 1L).containsEntry("没归档的事件 件", 1L).containsEntry("新增紧急事件 件", 1L);
+    assertThat(facts.facts(today, all).get(1).data().toString()).contains("变压器室温度过高").contains("待复核");
+    assertThat(facts.facts(today, person("other"))).isEmpty();
+    assertThat(facts.facts(today.minusDays(1), all)).isEmpty();
+    e = ok(act(duty, refresh(e), "review", Map.of("passed", true)));
+    ok(act(duty, e, "archive", Map.of()));
+    assertThat(facts.facts(today, all)).hasSize(1);
+    assertThat(facts.facts(today, all).getFirst().data()).containsEntry("没归档的事件 件", 0L).containsEntry("当天归档 件", 1L);
+
+    byte[] zip = duty.raw("GET", pack, null).body();
+    Map<String, byte[]> inside = new HashMap<>();
+    try (var in = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(zip), StandardCharsets.UTF_8)) {
+      for (var x = in.getNextEntry(); x != null; x = in.getNextEntry()) inside.put(x.getName(), in.readAllBytes());
+    }
+    assertThat(inside).hasSize(2);
+    assertThat(new String(inside.get("处置记录.html"), StandardCharsets.UTF_8)).contains("变压器室温度过高", "换了&lt;接触器&gt;", "复核通过", "现场照片/1-")
+        .doesNotContain("null");
+    assertThat(inside.values()).anyMatch(b -> java.util.Arrays.equals(b, PNG));
+    assertThat(duty.raw("GET", "/events/export?scope=ARCHIVED", null).headers().firstValue("Content-Type").orElse("")).contains("spreadsheet");
+    assertThat(worker.call("GET", pack, null).code()).isEqualTo(40301);
+  }
+
+  CurrentUser person(String name) {
+    DataScope scope = name.equals("duty") ? DataScope.ALL : DataScope.OWN;
+    return new CurrentUser(user(name), name, name, null, "X", "X", scope, java.util.Set.of(), false, 0);
+  }
+
+  @Test
+  void 消息只看自己的_能标已读() throws Exception {
+    dispatched();
+    JsonNode mine = ok(worker.call("GET", "/notifications?unread=true", null));
+    int n = mine.get("total").asInt();
+    assertThat(n).isGreaterThanOrEqualTo(2); // 预警、新工单
+    String first = mine.at("/items/0/id").asString();
+    ok(duty.call("PUT", "/notifications/read", Map.of("ids", List.of(first)))); // 别人的标不了
+    assertThat(ok(worker.call("PUT", "/notifications/read", Map.of("ids", List.of(first)))).get("unreadCount").asInt()).isEqualTo(n - 1);
+    assertThat(ok(worker.call("PUT", "/notifications/read", Map.of())).get("unreadCount").asInt()).isZero();
+    assertThat(ok(worker.call("GET", "/notifications", null)).get("total").asInt()).isEqualTo(n);
   }
 
   @Test

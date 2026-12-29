@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Icon from '../../components/Icon'
-import { Card, ErrorBox, Loading, StatusTag } from '../../components/base'
-import { getEvent } from '../../api/event'
+import { Card, ErrorBox, Loading, StatusTag, useSubmit } from '../../components/base'
+import { downloadPackage, getEvent } from '../../api/event'
 import { subscribe } from '../../api/push'
 import { toast } from '../../bus'
 import { dateTime } from '../../format'
+import { can, useSession } from '../../session'
 import ActionPanel from './ActionPanel'
 import Analysis from './Analysis'
 import { CategoryIcon, LevelTag, Photos, placeOf } from './parts'
@@ -82,6 +83,7 @@ export default function EventDetail({ id, onChanged }) {
               <span>{e.sourceText}{e.signalCount > 1 && ` · ${e.signalCount} 次告警`}</span>
             </div>
           </div>
+          {e.status === 'ARCHIVED' && <Package id={id} />}
         </div>
         <Steps e={e} />
       </div>
@@ -95,6 +97,17 @@ export default function EventDetail({ id, onChanged }) {
       <Records e={e} />
     </div>
   )
+}
+
+/** 下载处置记录和现场照片 */
+function Package({ id }) {
+  const { permissions } = useSession()
+  const { busy, error, submit } = useSubmit(() => downloadPackage(id))
+  useEffect(() => {
+    if (error) toast(error.message, 'alarm')
+  }, [error])
+  if (!can(permissions, 'data:export')) return null
+  return <button className="btn" disabled={busy} onClick={submit}><Icon name="Download" size={15} />{busy ? '打包中…' : '下载归档包'}</button>
 }
 
 function Steps({ e }) {

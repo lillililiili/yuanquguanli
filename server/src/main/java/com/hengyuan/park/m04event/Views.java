@@ -67,6 +67,11 @@ final class Views {
       archivedAt = e.archivedAt;
       version = e.version;
     }
+
+    /** 导出用，例：1号配电房 1F 变压器室 */
+    String place() {
+      return String.join(" ", java.util.stream.Stream.of(buildingName, floorName, roomName).filter(java.util.Objects::nonNull).toList());
+    }
   }
 
   static final class EventDetail extends EventView {

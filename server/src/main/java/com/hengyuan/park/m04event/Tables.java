@@ -117,6 +117,9 @@ final class Tables {
     @Version public Integer version;
   }
 
+  /** 某类设备有哪些测点，建规则时选。 */
+  record PointOption(String category, String code, String name, String unit) {}
+
   @TableName("notifications")
   static class Notification extends BaseEntity {
     public String bizType;
@@ -204,7 +207,13 @@ final class Tables {
   }
 
   @Mapper
-  interface RuleMapper extends BaseMapper<Rule> {}
+  interface RuleMapper extends BaseMapper<Rule> {
+    @Select("""
+        SELECT d.category, p.code, min(p.name) AS name, min(p.unit) AS unit
+        FROM v_device_point p JOIN v_device_state d ON d.device_id = p.device_id
+        GROUP BY d.category, p.code ORDER BY d.category, name, p.code""")
+    List<PointOption> points();
+  }
 
   @Mapper
   interface NotificationMapper extends BaseMapper<Notification> {
