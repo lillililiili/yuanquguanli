@@ -2,11 +2,14 @@
 import { buildingStatus } from '../../api/asset'
 import { energyByBuilding } from '../../api/energy'
 import { go } from '../../bus'
+import CampusMap from '../../components/CampusMap'
 import { Card, ErrorBox, Loading } from '../../components/base'
 import Icon from '../../components/Icon'
 import { num } from '../../format'
 import { useLive } from './live'
 import { buildingIcon } from './look'
+
+const open = (b) => go('#/twin/' + b.id)
 
 export default function Park({ buildings }) {
   const { data, error, reload } = useLive(() => Promise.all([buildingStatus(), energyByBuilding()]).then(([s, e]) => ({
@@ -14,6 +17,7 @@ export default function Park({ buildings }) {
   })))
   return (
     <div className="tw-park">
+      <div className="card tw-map"><CampusMap twin onSelect={open} /></div>
       <Card title="建筑运行一览" bodyStyle={{ overflow: 'auto' }}>
         {error ? <ErrorBox error={error} onRetry={reload} /> : (
           <Loading on={!data} style={{ minHeight: 160 }}>
@@ -21,7 +25,7 @@ export default function Park({ buildings }) {
               const s = data.status.get(b.id)
               const used = data.energy.get(b.id)
               return (
-                <button key={b.id} className="tw-building" onClick={() => go('#/twin/' + b.id)}>
+                <button key={b.id} className="tw-building" onClick={() => open(b)}>
                   <span className="ic"><Icon name={buildingIcon(b)} size={18} /></span>
                   <span className="grow">
                     <b>{b.name}{s?.openEventCount > 0 && <span className={'tag l-' + s.topLevelText}>{s.openEventCount} 条告警</span>}</b>
