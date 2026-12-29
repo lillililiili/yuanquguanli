@@ -1,6 +1,7 @@
 package com.hengyuan.park.m02asset;
 
 import com.hengyuan.park.common.contract.AssetDirectory;
+import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -29,6 +30,9 @@ class AssetDirectoryImpl implements AssetDirectory {
           LEFT JOIN rooms r ON r.floor_id = f.id AND r.id = #{roomId,jdbcType=BIGINT} AND r.deleted_at IS NULL
         WHERE b.id = #{buildingId} AND b.deleted_at IS NULL""")
     Place place(@Param("buildingId") long buildingId, @Param("floorId") Long floorId, @Param("roomId") Long roomId);
+
+    @Select("SELECT id, code, name, usage_type, map_x, map_y FROM buildings WHERE deleted_at IS NULL ORDER BY id")
+    List<BuildingBrief> buildings();
   }
 
   private final Query query;
@@ -50,5 +54,10 @@ class AssetDirectoryImpl implements AssetDirectory {
     Place p = query.place(buildingId, floorId, roomId);
     if (p == null || (floorId != null && p.floorId() == null) || (roomId != null && p.roomId() == null)) return null;
     return p;
+  }
+
+  @Override
+  public List<BuildingBrief> buildings() {
+    return query.buildings();
   }
 }

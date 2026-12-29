@@ -1,4 +1,5 @@
 // P06 事件待处理：研判、通知、派单、复核退回、归档、误报
+import { createServer } from 'node:http'
 import { expect, test } from '@playwright/test'
 import { api, checkPage, login, watch } from './checks'
 import { DEV_PASSWORD, sql } from './db.mjs'
@@ -200,5 +201,60 @@ test('登记事件：选到设备，连点两下只有一条，刷新还在', as
   await expect(page.getByText('未接入')).toBeVisible()
   await checkPage(page)
   expect(sql('SELECT count(*) FROM events')).toBe('1')
+  await page.getByRole('link', { name: '看现场' }).click()
+  await expect(page).toHaveURL(/#\/twin\/\d+\/\d+\/\d+$/)
+  await expect(page.locator('.tw-page')).toContainText('2#干式变压器')
+  await expect(page.locator('.tw-page')).toContainText('变压器异响')
+  await page.goBack()
+  await expect(page.locator('.ev-head')).toContainText('变压器异响')
   expect(errors).toEqual([])
+})
+
+test('生成研判草稿：填进表单能改能退回，保存才算数；模型出错能手填', async ({ page }) => {
+  let reply = '{"riskLevel":"HIGH","summary":"排风机停转","causes":["电机过热","接触器损坏"],"suggestions":["检查电机","更换接触器"]}'
+  const model = createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ choices: [{ message: { content: reply } }] }))
+  })
+  await new Promise((ok) => model.listen(0, '127.0.0.1', ok))
+  const forget = () => sql('DELETE FROM ai_call_logs; DELETE FROM ai_model_evaluations; DELETE FROM ai_models')
+  try {
+    forget()
+    const errors = watch(page, [api(502), api(503)])
+    addEvent('变压器室温度过高')
+    await enter(page, 'dispatcher')
+    await expect(page.getByLabel(/^结论/)).toBeVisible()
+    await expect(page.getByRole('button', { name: '生成草稿' })).toHaveCount(0) // 没配置模型
+    sql(`INSERT INTO ai_models (name, kind, base_url, model_code, version, needs_key, status)
+      VALUES ('测试模型', 'CHAT', 'http://127.0.0.1:${model.address().port}/v1', 'qwen', '1', false, 'ENABLED')`)
+    await page.reload()
+    await page.getByLabel(/^结论/).fill('我先写的')
+    await page.getByRole('button', { name: '生成草稿' }).click()
+    await expect(page.getByLabel(/^结论/)).toHaveValue('排风机停转')
+    await expect(page.getByRole('radio', { name: '高' })).toBeChecked()
+    await expect(page.getByLabel('原因 2')).toHaveValue('接触器损坏')
+    await expect(page.getByLabel(/^处置建议/)).toHaveValue('检查电机\n更换接触器')
+    expect(sql('SELECT count(*) FROM event_analyses')).toBe('0')
+    await checkPage(page)
+
+    await page.getByRole('button', { name: '不用草稿' }).click()
+    await expect(page.getByLabel(/^结论/)).toHaveValue('我先写的')
+    reply = '说不清楚'
+    await page.getByRole('button', { name: '生成草稿' }).click()
+    await expect(page.getByRole('alert')).toContainText('模型没给出研判')
+    await expect(page.getByLabel(/^结论/)).toHaveValue('我先写的')
+
+    reply = '{"riskLevel":"LOW","summary":"温度偏高","causes":["通风差"],"suggestions":["开风机"]}'
+    await page.getByRole('button', { name: '生成草稿' }).click()
+    await expect(page.getByLabel(/^结论/)).toHaveValue('温度偏高')
+    await page.getByLabel(/^结论/).fill('温度偏高，风机没开')
+    await page.getByRole('button', { name: '保存研判' }).click()
+    await expect(page.locator('.ev-conclusion')).toHaveText('温度偏高，风机没开')
+    await page.reload()
+    await expect(page.getByText(/模型研判 · 测试模型/)).toBeVisible()
+    expect(errors).toEqual([])
+  } finally {
+    model.close()
+    forget()
+  }
 })

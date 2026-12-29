@@ -1,6 +1,7 @@
 import Icon from '../../components/Icon'
+import { PHOTO, VIEW } from '../../components/parkImage'
 
-// 坐标均相对 2361 × 1815 的航拍原图。轮廓沿可见楼体描绘，键是楼栋编码。
+// 坐标是照片上的像素。轮廓沿看得见的楼体描，键是楼栋编码。换照片要重描
 // pin 是在楼顶的引线端点，span 决定视野宽度，outline 与照片始终共用缩放和平移。
 const footprints = {
   B1: {
@@ -81,8 +82,6 @@ const footprints = {
 /** 航拍图上有没有标过这栋楼 */
 export const hasFootprint = (code) => code in footprints
 
-// 只显示照片里生产办公区这一块
-const campusView = { width: 1620, top: 700, height: 1115, sourceWidth: 2361, sourceHeight: 1815 }
 const clamp = (v, min, max) => Math.max(min, Math.min(v, max))
 export function buildingFrame(id, width, height) {
   const { span, outline, pin } = footprints[id]
@@ -93,10 +92,10 @@ export function buildingFrame(id, width, height) {
     yMin = Math.min(...ys),
     yMax = Math.max(...ys)
   const hasRightMenu = (xMin + xMax) / 2 < 850
-  const imageScale = Math.max(width / campusView.width, height / campusView.height)
+  const imageScale = Math.max(width / VIEW.width, height / VIEW.height)
   const scale = Math.max(imageScale, Math.min(width / span, (height - 158) / (yMax - yMin)))
-  const tx = clamp(width * (hasRightMenu ? 0.365 : 0.62) - ((xMax + xMin) / 2) * scale, width - campusView.width * scale, 0)
-  const ty = clamp(height * 0.55 - ((yMax + yMin) / 2) * scale, height - campusView.sourceHeight * scale, -campusView.top * scale)
+  const tx = clamp(width * (hasRightMenu ? 0.365 : 0.62) - ((xMax + xMin) / 2) * scale, width - VIEW.width * scale, 0)
+  const ty = clamp(height * 0.55 - ((yMax + yMin) / 2) * scale, height - PHOTO.height * scale, -VIEW.top * scale)
   const x = tx + pin[0] * scale,
     y = ty + pin[1] * scale
   return { scale, tx, ty, x, y, outline, hasRightMenu }

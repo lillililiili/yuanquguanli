@@ -1,0 +1,7 @@
+/* 园区图。大部分样子在 theme.css，这里只放新加的 */
+.park-map .park-bar { position: absolute; top: var(--edge); left: var(--edge); right: calc(var(--edge) + var(--ctrl) + 10px); display: flex; gap: 10px; z-index: 5; pointer-events: none; }
+.park-map .park-bar > :is(.park-select, .park-key) { position: static; flex: none; pointer-events: auto; }
+.park-map .park-bar .park-select > span { max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+div.park-point { cursor: default; }
+.park-point.off { --tone: #687d88; }
+.park-map .park-fail { position: absolute; inset: 0; margin: auto; z-index: 6; width: min(320px, 80%); height: fit-content; }

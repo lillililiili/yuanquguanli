@@ -29,6 +29,7 @@
 .ev-head .steps { margin-top: 10px; }
 .ev-head-icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; }
 .ev-facts { flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 13px; }
+.ev-facts a { color: var(--sg-600); }
 .ev-facts span { display: inline-flex; align-items: center; gap: 4px; }
 .ev-work { display: grid; grid-template-columns: minmax(0, 1.38fr) minmax(320px, 1fr); gap: 14px; font-size: 14.5px; }
 .ev-insights, .ev-links, .ev-action { padding: clamp(13px, 1.1vw, 20px); }
@@ -56,6 +57,7 @@
 .ev-risk legend { padding: 0; margin-bottom: 5px; color: var(--t2); }
 .ev-risk legend i { color: var(--red); font-style: normal; }
 .ev-risk label { display: inline-flex; align-items: center; gap: 5px; margin-right: 20px; font-size: 14px; }
+.ev-draft { gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .ev-cause { gap: 6px; margin-bottom: 6px; }
 .ev-cause .inp[type=number] { flex: 0 0 76px; }
 .ev-task { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
