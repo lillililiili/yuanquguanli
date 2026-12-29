@@ -77,9 +77,10 @@ interface DeviceMapper extends BaseMapper<Device> {
       int keyAbnormal) {}
 
   /** online 看连接，告警和维修中的设备也可能在线；其余按显示状态数，和列表筛选一致。 */
+  /** 一台都没上报过时在线率为空。 */
   @Select("""
       SELECT count(*)::int AS total, count(*) FILTER (WHERE connection = 'ONLINE')::int AS online,
-        round(100.0 * count(*) FILTER (WHERE connection = 'ONLINE') / nullif(count(*), 0), 1) AS online_rate_pct,
+        CASE WHEN bool_or(connection <> 'UNKNOWN') THEN round(100.0 * count(*) FILTER (WHERE connection = 'ONLINE') / count(*), 1) END AS online_rate_pct,
         count(*) FILTER (WHERE display_status = 'OFFLINE')::int AS offline,
         count(*) FILTER (WHERE display_status = 'UNKNOWN')::int AS unknown,
         count(*) FILTER (WHERE display_status = 'ALARM')::int AS alarm,

@@ -1015,25 +1015,12 @@
   grid-column: 1/3;
   font-weight: 500;
 }
-.layer-energy .park-point[data-spot='B3'] .park-title,
-.layer-security .park-point[data-spot='B3'] .park-title {
-  top: calc(var(--stem) + 8px);
-  bottom: auto;
-}
-.layer-energy .park-point[data-spot='B3'] .park-stem,
-.layer-security .park-point[data-spot='B3'] .park-stem {
-  top: 8px;
-  bottom: auto;
-}
 .park-map .park-key {
   left: calc(var(--edge) + clamp(153px, 11.2vw, 285px));
   right: auto;
 }
-.route-home:has(.layer-security, .layer-traffic) .page {
+.route-home:has(.layer-traffic) .page {
   --park-min: max(398px, 34.5vw);
-}
-.route-home:has(.layer-energy, .layer-fire) .page {
-  --park-min: max(364px, 27.6vw);
 }
 .park-map.park-expanded {
   max-height: 68.75vw;

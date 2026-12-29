@@ -26,9 +26,6 @@ import tools.jackson.databind.json.JsonMapper;
 class AnalysisService {
   /** 比前端等的 20 秒短一点。 */
   private static final Duration LIMIT = Duration.ofSeconds(18);
-  private static final Map<String, String> CATEGORY = Map.of("SECURITY", "安防", "FIRE", "消防", "ENERGY", "能源",
-      "DEVICE", "设备", "ENVIRONMENT", "环境", "ACCESS", "通行");
-  private static final Map<String, String> LEVEL = Map.of("URGENT", "紧急", "IMPORTANT", "重要", "NORMAL", "一般");
   private final EventDirectory events;
   private final AssetDirectory assets;
   private final ModelService models;
@@ -51,16 +48,12 @@ class AnalysisService {
     AiModel model = models.requireChat();
     Map<String, Object> about = new LinkedHashMap<>();
     about.put("标题", e.title());
-    about.put("类别", CATEGORY.get(e.category()));
-    about.put("等级", LEVEL.get(e.level()));
+    about.put("类别", e.categoryText());
+    about.put("等级", e.levelText());
     about.put("发生时间", Prompts.time(e.occurredAt()));
     AssetDirectory.DeviceBrief d = e.deviceId() == null ? null : assets.device(e.deviceId());
     if (d != null) about.put("设备", d.name());
-    AssetDirectory.Place p = e.buildingId() == null ? null : assets.place(e.buildingId(), e.floorId(), e.roomId());
-    if (p != null) {
-      about.put("位置", String.join(" ", java.util.stream.Stream.of(p.buildingName(), p.floorName(), p.roomName())
-          .filter(java.util.Objects::nonNull).toList()));
-    }
+    if (e.place() != null) about.put("位置", e.place());
 
     long start = System.nanoTime();
     Answer a = null;

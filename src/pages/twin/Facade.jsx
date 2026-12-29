@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import aerial from '../../assets/aerial.jpg'
 import Focus, { buildingFrame, hasFootprint } from './Focus'
 import Icon from '../../components/Icon'
+import { PHOTO, SIGN } from '../../components/parkImage'
 import { buildingIcon } from './look'
 
 /** 航拍图上圈出这栋楼，旁边列出楼层。图上没标过的楼只列楼层 */
@@ -18,10 +18,10 @@ export default function Facade({ building: b, onOpen }) {
     <div className="park-facade" ref={box}>
       {frame && (
         <>
-          <img src={aerial} alt={b.name + '在园区航拍图中的位置'} className="park-img" draggable={false}
-            style={{ width: 2361 * frame.scale, height: 1815 * frame.scale, left: frame.tx, top: frame.ty }} />
+          <img src={PHOTO.src} alt={b.name + '在园区航拍图中的位置'} className="park-img" draggable={false}
+            style={{ width: PHOTO.width * frame.scale, height: PHOTO.height * frame.scale, left: frame.tx, top: frame.ty }} />
           <span className="park-sign" aria-hidden="true"
-            style={{ width: 84 * frame.scale, height: 26 * frame.scale, left: frame.tx + 1055 * frame.scale, top: frame.ty + 1342 * frame.scale }} />
+            style={{ width: SIGN.width * frame.scale, height: SIGN.height * frame.scale, left: frame.tx + SIGN.left * frame.scale, top: frame.ty + SIGN.top * frame.scale }} />
           <Focus building={{ id: b.code, name: b.name }} frame={frame} icon={buildingIcon(b)} />
         </>
       )}

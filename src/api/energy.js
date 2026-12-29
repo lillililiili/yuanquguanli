@@ -3,6 +3,8 @@ import { del, get, post, put } from './request'
 
 export const energySummary = (date) => get('/energy/summary', { date })
 export const energyLoadCurve = (date) => get('/energy/load-curve', { date })
+/** 每天最高负荷，不含 endDate 那天 */
+export const energyLoadDaily = (params) => get('/energy/load-daily', params)
 export const energyByCategory = (params) => get('/energy/by-category', params)
 export const energyHourly = (params) => get('/energy/hourly', params)
 export const energyByBuilding = (date) => get('/energy/by-building', { date })

@@ -1,14 +1,15 @@
 -- 开发和测试用的 7 栋楼、楼层、房间和设备，取自原型。真实台账等园区给（docs/01 的 Q02）。
 -- 改了这个文件，下次启动会重新执行，所以每条都要能重复执行。
+-- map_x、map_y 照 src/assets/aerial.jpg 量，占图宽、图高的百分比；换航拍图时重新量
 INSERT INTO buildings (code, name, floor_count, area_m2, usage_type, map_x, map_y) VALUES
-  ('B1','综合办公楼',12,21600,'OFFICE',10,14),
-  ('B2','研发中心',8,17200,'RD',34,4),
-  ('B3','实验楼',5,9800,'LAB',42,20),
-  ('B4','培训中心',4,7400,'TRAIN',8,36),
-  ('B5','职工食堂',2,3200,'CANTEEN',26,40),
-  ('P1','1号配电房',1,420,'POWER',62,34),
-  ('E1','储能站',1,160,'STORAGE',64,44)
-ON CONFLICT DO NOTHING;
+  ('B1','综合办公楼',12,21600,'OFFICE',54.130,62.039),
+  ('B2','研发中心',8,17200,'RD',18.636,56.639),
+  ('B3','实验楼',5,9800,'LAB',43.626,46.336),
+  ('B4','培训中心',4,7400,'TRAIN',26.768,68.926),
+  ('B5','职工食堂',2,3200,'CANTEEN',14.019,73.554),
+  ('P1','1号配电房',1,420,'POWER',29.521,53.994),
+  ('E1','储能站',1,160,'STORAGE',44.430,63.581)
+ON CONFLICT (code) WHERE deleted_at IS NULL DO UPDATE SET map_x = EXCLUDED.map_x, map_y = EXCLUDED.map_y;
 
 INSERT INTO floors (building_id, floor_no, name)
 SELECT b.id, v.no, v.name FROM (VALUES
