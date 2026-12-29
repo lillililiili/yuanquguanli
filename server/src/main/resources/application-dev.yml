@@ -1,0 +1,18 @@
+# 本机开发，对应 deploy/compose.yml。密码只给本机用。
+spring:
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:5432/park
+    username: park
+    password: park_local
+  data.redis.url: redis://127.0.0.1:6379
+  # devdata 是开发和测试用的假人员、楼栋、设备，正式环境不装
+  flyway.locations: classpath:db/migration,classpath:db/devdata
+server.address: 127.0.0.1
+park:
+  cookie-secure: false
+  admin-password-file: ../local-admin-password.txt
+  storage:
+    endpoint: http://127.0.0.1:9000
+    bucket: park
+    access-key: park_local
+    secret-key: park_local_secret

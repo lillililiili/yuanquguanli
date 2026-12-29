@@ -1,0 +1,15 @@
+package com.hengyuan.park.common.contract;
+
+/** 查设备和位置。M02 提供。建单据时用它取名称存一份，以后不跟着改。 */
+public interface AssetDirectory {
+  record Place(Long buildingId, String buildingName, Long floorId, String floorName, Long roomId, String roomName) {}
+
+  record DeviceBrief(Long id, String assetNo, String pointCode, String name, String category, boolean controllable,
+      Place place) {}
+
+  /** 查不到返回 null。删掉的设备也能查到。 */
+  DeviceBrief device(long id);
+
+  /** 楼层、房间可以不填。对不上返回 null，例如房间不在这一层。 */
+  Place place(long buildingId, Long floorId, Long roomId);
+}

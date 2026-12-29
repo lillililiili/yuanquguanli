@@ -1,6 +1,6 @@
 # 恒源数智园区管控平台：协作规矩
 
-> 本文件每轮自动加载，体积不超过 8 KB。完成记录写到 `docs/WORKPACKAGE_HISTORY.md`，不写在这里。
+> 本文件每轮自动加载，体积不超过 8 KB。完成记录写到 `docs/history/`，不写在这里。
 
 ## 1. 项目概况与目录地图
 
@@ -9,27 +9,35 @@
 - **技术栈**
   - 前端：沿用 React 18 + Vite 5 + ECharts 6 + lucide-react，组件用 `src/components` 里现有的，不再引入组件库
   - 后端：Java 21 + Spring Boot 4.2 + MyBatis-Plus 3.5 + Flyway；一个程序，内部分模块，不拆微服务
-  - 数据：PostgreSQL 17（采集数据按天分区）、Redis（缓存、登录会话）、MinIO（照片和附件）
+  - 数据：PostgreSQL 17（采集数据按天分区）、Redis（防重复提交）、对象存储（照片和附件，用 S3 接口，本机跑 SeaweedFS）
   - 接入：EMQX 收设备消息，ZLMediaKit 转视频流，WebSocket 推送到页面
-- **目录与端口**（标“新建”的由 G00 建）
+- **目录与端口**
 
 | 目录 | 是什么 | 端口 |
 | :--- | :--- | :--- |
 | 根目录 `src/` | 前端，电脑端、大屏、手机工单共用 | 4173 |
-| `src/api/`（新建） | 前端调接口的唯一入口，按模块分文件 | — |
-| `src/data/`、`src/store.js` | 原型假数据和假保存，接一页删一页 | — |
-| `server/`（新建） | 后端 | 8080 |
-| `tools/device-simulator/`（新建） | 设备模拟器，只用于开发和测试 | 8090 |
-| `deploy/`（新建） | 本地依赖服务的 Docker 配置 | PostgreSQL 5432，Redis 6379，MinIO 9000（控制台 9001），EMQX 1883（控制台 18083），ZLMediaKit 8088 |
+| `src/api/` | 前端调接口的唯一入口，按模块分文件 | — |
+| `src/components/base.jsx` | 公共组件，正式页面只用它；样板页 `src/pages/system/departments.tab.jsx` | — |
+| `src/pages/<页面>/*.tab.jsx` | 做好的页面，放进去自动出现 | — |
+| `src/fakePages.jsx`、`src/pages/*.jsx`、`src/data/`、`src/store.js` | 旧的假页面和假数据，打包时不带；做好后用 `#/old-ops` 这种地址对照，最后统一删 | — |
+| `server/` | 后端，样板是 `m01system/Department*` | 8080 |
+| `tools/device-simulator/`（M03 建） | 设备模拟器，只用于开发和测试 | 8090 |
+| `e2e/` | 真浏览器测试，自己起一套后端和数据库 | 8081、4174 |
+| `deploy/` | 本地依赖服务的 Docker 配置 | PostgreSQL 5432，Redis 6379，对象存储 9000，EMQX 1883（控制台 18083），ZLMediaKit 8088 |
 
 - **命令**
-  - 前端：`npm ci`，启动 `npm run dev`，打包 `npm run build`
-  - 下面 3 条 G00 完成后可用：依赖服务 `docker compose -f deploy/compose.yml up -d`；前端测试 `npm test`；在 `server/` 下启动后端 `./mvnw spring-boot:run`，测试加打包 `./mvnw verify`
+  - 先起依赖服务：`docker compose -f deploy/compose.yml up -d`
+  - 后端（在 `server/` 下，要 JDK 21）：启动 `./mvnw spring-boot:run`，测试加打包 `./mvnw verify`
+  - 前端：`npm ci`，启动 `npm run dev`，测试 `npm test`，打包 `npm run build`
+  - 真浏览器测试 `npm run e2e`，提交前检查 `npm run check`（要 Python 3.9）
+  - 第一次启动后端会建账号 `admin`，初始密码在根目录 `local-admin-password.txt`，这个文件不进仓库；其他开发账号见 `docs/05`
 - **核心文档**
   - 名词、角色、状态：`CONTEXT.md`
   - 已拍板和待确认：`docs/01_需求与待确认问题台账.md`
   - 真假分拣、表归属、接口字段：`docs/02_原型真假分拣与模块接口表归属.md`
   - 开发顺序和验收进度：`docs/03_页面开发与三级验收进度表.md`
+  - 谁做什么、哪些文件能改：`docs/05_分线开发计划.md`
+  - 验收和发版清单：`docs/04_验收和发版清单.md`
   - UI 图：`docs/ui/`
 
 ## 2. 开工规矩（一个窗口只干一件事）
@@ -54,7 +62,7 @@
 4. **不实时扫采集明细**。曲线和统计查小时表、日表。普通列表不自动轮询，实时页切到后台时暂停。
 5. **缺数据存 `null`，写明原因**，不补 0，不判正常。先用完整精度比较，再四舍五入显示。
 6. **历史不跟着改**。人员调动、设备换位、阈值调整后，旧事件和旧工单保留当时的楼栋、人名、阈值。
-7. **迁移脚本只增不改**。改表新增下一个序号。
+7. **迁移脚本只增不改**。改表加新脚本，文件名用当前时间。
 8. **供配电开关只看不控**。不做远方分合闸，不写保护定值。储能充放电计划由人确认后才下发。
 9. **密钥只放服务端**，不进仓库、浏览器和日志。
 
@@ -78,16 +86,19 @@
 
 ## 6. 技能索引（`.agents/skills/`）
 
-- `prototype-to-dev-plan`：拆模块、定表、派工
+- `build-page`：做一个页面，用户说“做 P13”就用它
+- `fix-bug`：修一个问题
+- `review-changes`：合并前挑错，在新窗口里做
+- `release-acceptance`：整体验收、打包部署
 - `backend-and-db-guard`：接口、事务、权限、统计、迁移
 - `ui-delivery-check`：页面、弹窗、状态、导出
-- `external-interface-and-acceptance`：接设备、第三方平台、跨角色验收
+- `external-interface-and-acceptance`：接设备、第三方平台
 - `external-question-filter`：对外提问
 - `meeting-to-action-plan`：整理会议纪要
 
 ## 7. 完成标准
 
-1. 自动化测试通过，打包零报错，真浏览器走完正常、异常、刷新重开，控制台 0 报错。
+1. 测试、打包、`npm run check` 都通过，真浏览器走完正常、异常、刷新重开，控制台 0 报错。
 2. 在 `docs/03` 如实写过了哪一档：界面演示、真实后端、真机现场。模拟器通过不算真机。
 3. 规则没定的写进 `docs/01`，不自己编。
-4. 看过 `git diff` 没有越界，再到 `docs/WORKPACKAGE_HISTORY.md` 追加 5～8 行。
+4. 看过 `git diff` 没有越界，再写 `docs/history/<任务>.md`，5～8 行。

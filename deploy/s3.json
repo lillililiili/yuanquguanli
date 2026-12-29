@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "park",
+      "credentials": [{ "accessKey": "park_local", "secretKey": "park_local_secret" }],
+      "actions": ["Admin", "Read", "Write", "List"]
+    }
+  ]
+}

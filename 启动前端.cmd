@@ -12,7 +12,7 @@ if errorlevel 1 (
 node -e "fetch(process.env.PARK_URL,{signal:AbortSignal.timeout(1800)}).then(r=>r.text()).then(html=>process.exit(html.includes('/@vite/client')&&html.includes('/src/main.jsx')&&html.includes('\u6570\u667a\u56ed\u533a\u7ba1\u63a7\u5e73\u53f0')?0:1)).catch(()=>process.exit(1))"
 if not errorlevel 1 (
   echo Smart Park is already running at %PARK_URL%
-  if /I not "%BROWSER%"=="none" start "" "%PARK_URL%#/home"
+  if /I not "%BROWSER%"=="none" start "" "%PARK_URL%"
   exit /b 0
 )
 if not exist "node_modules\vite\bin\vite.js" (
