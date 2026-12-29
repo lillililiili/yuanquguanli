@@ -140,7 +140,7 @@ class EventApiTest extends ApiTestBase {
     o = ok(step(worker, o, "arrive", Map.of(), key()));
     String photo = ok(upload(worker, "work_order", "现场.png", PNG)).get("id").asString();
     o = ok(step(worker, o, "submit", Map.of("result", "换了接触器", "fileIds", List.of(photo)), key()));
-    assertThat(o.get("statusText").asString()).isEqualTo("处理中");
+    assertThat(o.get("statusText").asString()).isEqualTo("待复核");
     assertThat(o.get("allowedActions").size()).isZero();
 
     e = refresh(e);

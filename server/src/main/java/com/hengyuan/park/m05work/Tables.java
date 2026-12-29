@@ -47,6 +47,11 @@ final class Tables {
     public String result;
     @Version public Integer version;
     public String idempotencyKey;
+
+    /** 给人看的状态。事件工单交了结果、还没复核时说“待复核”，状态码和统计仍算处理中。 */
+    String statusText() {
+      return status == Status.PROCESSING && eventId != null && submittedAt != null ? "待复核" : status.text();
+    }
   }
 
   @TableName("maintenance_plans")

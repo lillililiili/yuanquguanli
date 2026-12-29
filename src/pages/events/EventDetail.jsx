@@ -172,7 +172,7 @@ function Records({ e }) {
           </li>
         ))}
       </ol>
-      <Photos files={e.files} />
+      {!e.allowedActions.includes('REVIEW') && <Photos files={e.files} />}{/* 复核时照片在右边“复核”里 */}
     </div>
   )
 }

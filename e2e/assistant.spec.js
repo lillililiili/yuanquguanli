@@ -168,6 +168,8 @@ test('用各模块的真数据提问、出日报、写研判草稿', async ({ pa
   await expect(daily.getByText('有 1 件紧急事件要先处理。')).toBeVisible()
   const titles = await daily.locator('h4').evaluateAll((all) => all.map((h) => h.firstChild.textContent))
   expect(titles.slice(0, 2)).toEqual(['事件', '最近没归档的事件'])
+  await expect(daily.locator('dl div', { hasText: '新增事件' }).locator('dd')).toHaveText(/^\d+ 件$/)
+  await expect(daily.locator('dt', { hasText: /( 件| 台|kWh|%)$/ })).toHaveCount(0)
   const at = (t) => titles.indexOf(t)
   expect(at('设备现状')).toBeGreaterThan(0)
   expect(at('安防')).toBeGreaterThan(at('设备现状'))

@@ -189,3 +189,14 @@ export function initialDevice({ point_code: pc, category }) {
 export function warm(d) {
   d.room += ((d.on ? d.set : 17) - d.room) * (d.on ? 0.08 : 0.01)
 }
+
+/** 过一次闸：在里面的就出，不在的就进。车辆入口只挑外面的车，车辆出口只挑里面的，没有就返回 null。inside 记着谁在里面 */
+export function nextPass(gate, ids, inside) {
+  const only = gate.type === 'VEHICLE' && gate.name.match(/入口|出口/)?.[0]
+  const fit = only ? ids.filter((x) => inside.has(x) === (only === '出口')) : ids
+  const id = fit[Math.floor(Math.random() * fit.length)]
+  if (!id) return null
+  const out = inside.delete(id)
+  if (!out) inside.add(id)
+  return { id, direction: out ? 'OUT' : 'IN' }
+}
