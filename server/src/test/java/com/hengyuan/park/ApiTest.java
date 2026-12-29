@@ -261,6 +261,19 @@ class ApiTest extends ApiTestBase {
     }
   }
 
+  @Test
+  void 系统存的附件_挂上前谁都看不到_挂过的不改() throws Exception {
+    long id = files.save("event", null, "抓拍.png", PNG, null, null);
+    assertThat(boss().call("GET", "/files/" + id, null).code()).isEqualTo(40401);
+    files.attach(id, "work_order", 990002); // 类型不对，不挂
+    files.attach(id, "event", 990002);
+    files.attach(id, "event", 990003);
+    assertThat(files.of("event", 990002)).singleElement().satisfies(f -> assertThat(f.id()).isEqualTo(id));
+    assertThat(files.of("event", 990003)).isEmpty();
+    long direct = files.save("camera_snapshot", 990004L, "抓拍.png", PNG, null, null);
+    assertThat(files.of("camera_snapshot", 990004)).singleElement().satisfies(f -> assertThat(f.id()).isEqualTo(direct));
+  }
+
   // ———— 推送 ————
 
 
