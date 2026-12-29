@@ -53,4 +53,20 @@ final class AssetCodes {
       return text;
     }
   }
+
+  /** 和 M04 的事件级别一致，从急到缓。 */
+  enum EventLevel implements TextEnum {
+    URGENT("紧急"), IMPORTANT("重要"), NORMAL("一般");
+
+    private final String text;
+
+    EventLevel(String text) {
+      this.text = text;
+    }
+
+    @Override
+    public String text() {
+      return text;
+    }
+  }
 }
