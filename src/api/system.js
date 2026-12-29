@@ -12,3 +12,8 @@ export const saveDepartment = (id, body, key) =>
   id ? put('/departments/' + id, body) : post('/departments', body, key)
 export const deleteDepartment = (id) => del('/departments/' + id)
 export const exportDepartments = (params) => download('/departments/export', params)
+
+export const listRoles = () => get('/roles')
+export const permissionOptions = () => get('/roles/permission-options')
+export const saveRolePermissions = (code, permissions, oldPermissions) =>
+  put(`/roles/${code}/permissions`, { permissions, oldPermissions })
