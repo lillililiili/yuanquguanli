@@ -306,8 +306,8 @@ test('A8 列表、统计、导出条数一样，负数能求和，空值是空�
   const page = await enter(browser, 'leader')
   await page.getByRole('button', { name: '能源', exact: true }).click()
   await expect(page.getByText('共 35 条')).toBeVisible()
-  const cards = await page.getByLabel('各环节事件数').innerText()
-  expect([...cards.matchAll(/\d+/g)].reduce((s, [n]) => s + +n, 0)).toBe(35)
+  const cards = async () => [...(await page.getByLabel('各环节事件数').innerText()).matchAll(/\d+/g)].reduce((s, [n]) => s + +n, 0)
+  await expect.poll(cards).toBe(35) // 统计和列表是两个请求，到得有先后
   expect((await ok(page, 'GET', '/events/counts?scope=OPEN&category=ENERGY')).total).toBe(35)
   const download = page.waitForEvent('download')
   await page.evaluate(() => { const a = document.createElement('a'); a.href = '/api/v1/events/export?scope=OPEN&category=ENERGY'; a.click() }) // 待处理页没有导出按钮，直接取同一条件
