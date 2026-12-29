@@ -181,8 +181,8 @@ class DeviceTest extends ApiTestBase {
     Map<String, Object> p = point("temp_c", "温度", "A1", 10);
     p.put("normalMin", 20);
     assertThat(c.call("PUT", path, Map.of("points", List.of(p))).data().at("/fieldErrors/points[0].normalMax").asString()).contains("上限");
-    p = point("Temp", "温度", "A1", 10);
-    assertThat(c.call("PUT", path, Map.of("points", List.of(p))).data().at("/fieldErrors/points[0].code").asString()).contains("小写");
+    p = point("1温度", "温度", "A1", 10);
+    assertThat(c.call("PUT", path, Map.of("points", List.of(p))).data().at("/fieldErrors/points[0].code").asString()).contains("字母开头");
     p = point("temp_c", "温度", "A1", 10);
     p.remove("gatewayId");
     assertThat(c.call("PUT", path, Map.of("points", List.of(p))).data().at("/fieldErrors/points[0].gatewayId").asString()).contains("网关");

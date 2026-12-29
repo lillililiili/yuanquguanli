@@ -59,7 +59,7 @@ class DeviceController {
       @Size(max = 30, message = "铭牌参数最多 30 项") Map<String, Object> ratedParams) {}
 
   record PointRequest(Long id,
-      @NotBlank(message = "请填测点代码") @Pattern(regexp = "[a-z][a-z0-9_]{0,39}", message = "代码用小写字母、数字和下划线，字母开头") String code,
+      @NotBlank(message = "请填测点代码") @Pattern(regexp = "[A-Za-z][A-Za-z0-9_]{0,39}", message = "代码用字母、数字和下划线，字母开头") String code,
       @NotBlank(message = "请填测点名称") @Size(max = 40, message = "名称最多 40 个字") String name,
       @Size(max = 16, message = "单位最多 16 个字") String unit, Long gatewayId,
       @Size(max = 200, message = "地址最多 200 个字") String sourceAddress,

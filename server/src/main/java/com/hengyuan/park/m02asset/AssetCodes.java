@@ -22,7 +22,7 @@ final class AssetCodes {
   }
 
   enum DeviceCategory implements TextEnum {
-    AC("空调末端"), LIGHT("智能照明"), SMOKE("烟温探测器"), ENV("环境传感器"), METER("电表"), DOOR("门禁"), CAMERA("摄像机"),
+    AC("空调末端"), LIGHT("智能照明"), SMOKE("烟温探测器"), ENV("环境传感器"), METER("电表"), DOOR("门禁"), CAMERA("摄像机"), PERIMETER("周界探测器"),
     FAN("风机"), AHU("空气处理机组"), PUMP("水泵"), ELEVATOR("电梯"), CHARGER("充电桩"), GATE("闸机"),
     TRANSFORMER("变压器"), CABINET("配电柜"), PV_INVERTER("光伏逆变器"), BMS("电池管理系统"), PCS("储能变流器"), OTHER("其他");
 

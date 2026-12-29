@@ -6,7 +6,7 @@ const WORDS = {
 }
 /** 只有两种值的测点 */
 const TWO = {
-  switch: ['关', '开'], door_open: ['关', '开'], video_online: ['无信号', '有信号'],
+  switch: ['关', '开'], door_open: ['关', '开'], video_online: ['无信号', '有信号'], ALARM: ['正常', '报警'], ARMED: ['撤防', '布防'],
 }
 
 /** 显示用的小数位：最多两位，去掉末尾的 0 */
