@@ -1,6 +1,5 @@
 package com.hengyuan.park.m08security;
 
-import com.hengyuan.park.common.auth.Tokens;
 import com.hengyuan.park.common.contract.AlarmReporter;
 import com.hengyuan.park.common.contract.AlarmReporter.Signal;
 import com.hengyuan.park.common.contract.ReadingsReceived;
@@ -8,6 +7,7 @@ import com.hengyuan.park.common.contract.ReadingsReceived.Reading;
 import com.hengyuan.park.common.contract.RecognitionReceived;
 import com.hengyuan.park.common.file.FileService;
 import com.hengyuan.park.m08security.Codes.ResultCode;
+import com.hengyuan.park.m08security.RecognitionGate.Match;
 import com.hengyuan.park.m08security.SecurityMapper.AlgorithmBrief;
 import com.hengyuan.park.m08security.SecurityMapper.Channel;
 import com.hengyuan.park.m08security.SecurityMapper.NewRecognition;
@@ -36,13 +36,15 @@ class SignalReceiver {
   static final String ALARM_POINT = "ALARM";
   static final String ARMED_POINT = "ARMED";
   private final SecurityMapper mapper;
+  private final RecognitionGate gate;
   private final AlarmReporter alarms;
   private final FileService files;
   private final JsonMapper json;
   private final TransactionTemplate tx;
 
-  SignalReceiver(SecurityMapper mapper, AlarmReporter alarms, FileService files, JsonMapper json, PlatformTransactionManager manager) {
+  SignalReceiver(SecurityMapper mapper, RecognitionGate gate, AlarmReporter alarms, FileService files, JsonMapper json, PlatformTransactionManager manager) {
     this.mapper = mapper;
+    this.gate = gate;
     this.alarms = alarms;
     this.files = files;
     this.json = json;
@@ -54,18 +56,19 @@ class SignalReceiver {
   @EventListener
   @Transactional
   public void on(RecognitionReceived e) {
-    ResultCode result = resultOf(e.resultCode());
-    Channel camera = mapper.channelByNo(e.cameraChannelNo());
-    AlgorithmBrief algorithm = mapper.algorithmByCode(e.algorithmCode());
-    if (result == null || camera == null || algorithm == null || e.capturedAt() == null || e.recordNo() == null || !valid(e)) {
+    Match m = gate.match(e.cameraChannelNo(), e.algorithmCode(), e.resultCode());
+    if (m == null || e.capturedAt() == null || e.recordNo() == null || !valid(e)) {
       log.warn("识别结果看不懂，没有存：{} {} 摄像机 {} 算法 {} 结果 {}", e.source(), e.recordNo(), e.cameraChannelNo(),
           e.algorithmCode(), e.resultCode());
       return;
     }
-    if (!algorithm.enabled() || !mapper.assigned(camera.id(), algorithm.id())) return;
+    if (!m.on()) return;
+    ResultCode result = m.result();
+    Channel camera = m.camera();
+    AlgorithmBrief algorithm = m.algorithm();
 
     NewRecognition r = new NewRecognition();
-    r.recordNo = recordNo(e.source(), e.recordNo());
+    r.recordNo = RecognitionGate.recordNo(e.source(), e.recordNo());
     r.cameraId = camera.id();
     r.algorithmId = algorithm.id();
     r.cameraName = camera.name();
@@ -85,11 +88,6 @@ class SignalReceiver {
         r.capturedAt));
   }
 
-  private static ResultCode resultOf(String code) {
-    for (ResultCode r : ResultCode.values()) if (r.name().equals(code)) return r;
-    return null;
-  }
-
   /** 置信度 0～100；位置是 4 个 0～1 的数。 */
   private static boolean valid(RecognitionReceived e) {
     return (e.confidencePct() == null || within(e.confidencePct(), 100))
@@ -102,12 +100,6 @@ class SignalReceiver {
 
   private static String percent(BigDecimal ratio) {
     return ratio.movePointRight(2).setScale(1, RoundingMode.HALF_UP) + "%";
-  }
-
-  /** 存在 recognition_records.source_record_no 里的编号。 */
-  static String recordNo(String source, String no) {
-    String s = source + ":" + no;
-    return s.length() > 80 ? Tokens.sha256(s) : s;
   }
 
   private static boolean late(OffsetDateTime at) {

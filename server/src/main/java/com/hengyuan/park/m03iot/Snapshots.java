@@ -12,6 +12,7 @@ import java.util.Base64;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -33,9 +34,10 @@ class Snapshots {
     this.recognitions = recognitions;
   }
 
-  /** 不要在事务里调。@return 文件编号；没带图、图不能用、这条记录已经存过，都返回 null */
-  Long save(String gateway, String recordNo, String camera, OffsetDateTime capturedAt, JsonNode snapshot) {
-    if (snapshot.isMissingNode() || snapshot.isNull() || recognitions.has(gateway, recordNo)) return null;
+  /** 不要在事务里调。@return 文件编号；没带图、图不能用、这条记录不会存，都返回 null */
+  Long save(String gateway, String recordNo, String camera, String algorithm, String result, OffsetDateTime capturedAt,
+      JsonNode snapshot) {
+    if (snapshot.isMissingNode() || snapshot.isNull() || !recognitions.wants(gateway, recordNo, camera, algorithm, result)) return null;
     String wrong;
     try {
       byte[] image = decode(snapshot);
@@ -65,10 +67,10 @@ class Snapshots {
     return image;
   }
 
-  /** 只读图头里的宽高，不整张解开。 */
+  /** 只读图头里的宽高，不整张解开。不用 createImageInputStream，它会往磁盘写临时文件。 */
   private static boolean isJpeg(byte[] image) {
     ImageReader reader = ImageIO.getImageReadersByFormatName("jpeg").next();
-    try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(image))) {
+    try (ImageInputStream in = new MemoryCacheImageInputStream(new ByteArrayInputStream(image))) {
       reader.setInput(in, true, true);
       return reader.getWidth(0) > 0 && reader.getHeight(0) > 0;
     } catch (IOException | RuntimeException e) {

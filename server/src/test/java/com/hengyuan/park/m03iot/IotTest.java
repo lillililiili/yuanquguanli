@@ -519,13 +519,40 @@ class IotTest extends ApiTestBase {
   }
 
   @Test
+  void 记录不会存的_图也不存() throws Exception {
+    long camera = db.queryForObject("INSERT INTO cameras (device_id, channel_no) VALUES (?, 'IT-CAM-1') RETURNING id", Long.class,
+        device("IT-CAM-1", "CAMERA", "SECURITY", false));
+    db.update("INSERT INTO ai_algorithms (code, name, threshold, enabled) VALUES ('IT-ALGO', '测试算法', 0.8, false)");
+    String image = jpeg(64);
+    int before = count("files");
+    Runnable report = () -> {
+      heard.records.clear();
+      try {
+        publish("GW-T1", "recognitions", Map.of("items", List.of(seen(key(), image))));
+        assertThat(heard.records.poll(5, TimeUnit.SECONDS)).isInstanceOf(RecognitionReceived.class);
+      } catch (Exception e) {
+        throw new AssertionError(e);
+      }
+    };
+    db.update("INSERT INTO camera_algorithms (camera_id, algorithm_id) SELECT ?, id FROM ai_algorithms WHERE code = 'IT-ALGO'", camera);
+    report.run(); // 算法停用
+    db.update("UPDATE ai_algorithms SET enabled = true WHERE code = 'IT-ALGO'");
+    db.update("DELETE FROM camera_algorithms");
+    report.run(); // 没给这台摄像机开
+    db.update("DELETE FROM cameras");
+    report.run(); // 摄像机没登记
+    assertThat(count("files")).isEqualTo(before);
+    assertThat(count("recognition_records")).isZero();
+  }
+
+  @Test
   void 存储没响应时识别记录照收_先歇一会儿再存图() throws Exception {
     FileService broken = mock(FileService.class);
     when(broken.save(any(), any(), any(), any(), any(), any())).thenThrow(new BizException(ErrorCode.UPSTREAM_DOWN, "附件存储没有响应"));
-    Snapshots s = new Snapshots(broken, (source, no) -> false);
+    Snapshots s = new Snapshots(broken, (source, no, camera, algorithm, result) -> true);
     JsonNode image = JSON.readTree(JSON.writeValueAsString(jpeg(8)));
-    assertThat(s.save("GW-T1", "1", "CH", now(), image)).isNull();
-    assertThat(s.save("GW-T1", "2", "CH", now(), image)).isNull();
+    assertThat(s.save("GW-T1", "1", "CH", "A", "PERSON", now(), image)).isNull();
+    assertThat(s.save("GW-T1", "2", "CH", "A", "PERSON", now(), image)).isNull();
     verify(broken, times(1)).save(any(), any(), any(), any(), any(), any());
   }
 

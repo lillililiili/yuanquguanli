@@ -54,7 +54,7 @@ class ThirdPartyRecords {
       OffsetDateTime at = time(i, "capturedAt");
       // 别的都没问题才存图
       return new RecognitionReceived(gateway, no, camera, algorithm, result, confidence, box(i.path("box")),
-          snapshots.save(gateway, no, camera, at, i.path("snapshot")), at);
+          snapshots.save(gateway, no, camera, algorithm, result, at, i.path("snapshot")), at);
     });
   }
 
