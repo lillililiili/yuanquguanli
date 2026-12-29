@@ -264,6 +264,41 @@ class SecurityTest extends ApiTestBase {
   }
 
   @Test
+  void 事件带上抓拍图_能看事件的人能打开_别的事件的打不开() throws Exception {
+    Long file = files.save("camera_snapshot", null, "x.jpg", JPEG, now(), null);
+    Long other = files.save("camera_snapshot", null, "y.jpg", JPEG, now(), null);
+    events.publishEvent(new RecognitionReceived("AI", "e1", "CH-1", "PERIMETER", "CLIMBING", new BigDecimal("93"),
+        List.of(new BigDecimal("0.1"), new BigDecimal("0.2"), new BigDecimal("0.3"), new BigDecimal("0.4")), file, now()));
+    events.publishEvent(new RecognitionReceived("AI", "e2", "CH-1", "PERIMETER", "CLIMBING", new BigDecimal("10"), null, other, now())); // 没报警
+    seen("e3", "CH-1", "PERIMETER", "INTRUSION", "99", now()); // 没有图
+    long event = db.queryForObject("SELECT event_id FROM alarm_signals WHERE source = 'M08' AND source_signal_no = 'AI:e1'", Long.class);
+
+    JsonNode shots = boss.call("GET", "/events/" + event, null).data().get("snapshots");
+    assertThat(shots.size()).isEqualTo(1);
+    assertThat(shots.get(0).get("id").asString()).isEqualTo(file.toString());
+    assertThat(shots.get(0).get("cameraName").asString()).isEqualTo("北门摄像机");
+    assertThat(shots.get(0).get("box").toString()).isEqualTo("[0.1,0.2,0.3,0.4]");
+
+    // 运维只能看派给自己的事件，也不能看智慧安防
+    addUser("fixer", "MAINTAINER");
+    Client fixer = new Client().login("fixer", PASSWORD);
+    assertThat(fixer.raw("GET", "/files/" + file, null).statusCode()).isEqualTo(404);
+    db.update("UPDATE events SET assignee_id = (SELECT id FROM users WHERE username = 'fixer') WHERE id = ?", event);
+    assertThat(fixer.raw("GET", "/files/" + file, null).body()).isEqualTo(JPEG);
+    assertThat(fixer.raw("GET", "/files/" + other, null).statusCode()).isEqualTo(404);
+    assertThat(fixer.call("GET", "/recognitions", null).http()).isEqualTo(403);
+
+    db.update("UPDATE events SET status = 'ARCHIVED', close_type = 'FALSE_ALARM', false_alarm_reason = '误报', archived_at = now() WHERE id = ?", event);
+    Map<String, byte[]> inside = new java.util.HashMap<>();
+    try (var in = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(boss.raw("GET", "/events/" + event + "/package", null).body()),
+        java.nio.charset.StandardCharsets.UTF_8)) {
+      for (var x = in.getNextEntry(); x != null; x = in.getNextEntry()) inside.put(x.getName(), in.readAllBytes());
+    }
+    assertThat(inside.get("识别抓拍/1.jpg")).isEqualTo(JPEG);
+    assertThat(new String(inside.get("处置记录.html"), java.nio.charset.StandardCharsets.UTF_8)).contains("识别抓拍/1.jpg", "left:10%;top:20%");
+  }
+
+  @Test
   void 复核后算准确率() throws Exception {
     for (int i = 1; i <= 4; i++) seen("" + i, "CH-1", "PERIMETER", "PERSON", "90", now());
     assertThat(find("/algorithms", "周界入侵、攀爬").get("accuracyPct").isNull()).isTrue();
