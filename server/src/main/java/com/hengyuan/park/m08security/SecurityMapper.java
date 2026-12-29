@@ -181,6 +181,13 @@ interface SecurityMapper {
       ON CONFLICT (source_record_no) DO NOTHING""")
   int insertRecognition(NewRecognition r);
 
+  /** 这张抓拍图属于哪些事件。 */
+  @Select("""
+      SELECT DISTINCT s.event_id FROM recognition_records r
+        JOIN v_alarm_signals s ON s.source = 'M08' AND s.source_signal_no = r.source_record_no
+      WHERE r.snapshot_file_id = #{file} AND s.event_id IS NOT NULL""")
+  List<Long> eventsOfSnapshot(@Param("file") long fileId);
+
   @Update("UPDATE recognition_records SET review_result = #{result}, reviewed_by = #{user}, updated_at = now() WHERE id = #{id}")
   int review(@Param("id") long id, @Param("result") ReviewResult result, @Param("user") long userId);
 
