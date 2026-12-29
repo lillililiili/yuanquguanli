@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.hengyuan.park.common.contract.AssetDirectory;
-import com.hengyuan.park.common.contract.DeviceControl;
 import com.hengyuan.park.common.contract.UserDirectory;
 import com.hengyuan.park.common.file.FileService;
 import com.hengyuan.park.m04event.WrongModuleMapper;
@@ -27,7 +26,6 @@ class ApiTest extends ApiTestBase {
   @Autowired WrongModuleMapper wrong;
   @Autowired UserDirectory userDirectory;
   @Autowired AssetDirectory assets;
-  @Autowired DeviceControl devices;
   @Autowired FileService files;
 
   static Reply create(Client c, Object body, String key) throws Exception {
@@ -312,11 +310,5 @@ class ApiTest extends ApiTestBase {
     db.update("DELETE FROM devices WHERE id = ?", d);
     db.update("DELETE FROM floors WHERE id = ?", f);
     db.update("DELETE FROM buildings WHERE id = ?", b);
-  }
-
-  @Test
-  void 没做好的模块有东西顶着_不会启动失败() {
-    assertThatThrownBy(() -> devices.send(new DeviceControl.Command(1, "ON", null, "测试", null, null, "k")))
-        .hasMessage("设备控制还没接好");
   }
 }

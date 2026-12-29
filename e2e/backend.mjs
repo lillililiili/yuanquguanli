@@ -17,6 +17,7 @@ const child = spawn(windows ? 'mvnw.cmd' : './mvnw', ['-q', 'spring-boot:run'], 
     SPRING_DATASOURCE_URL: 'jdbc:postgresql://127.0.0.1:5432/park_e2e',
     SPRING_DATA_REDIS_URL: 'redis://127.0.0.1:6379/1',
     PARK_ADMIN_PASSWORD: ADMIN.first,
+    PARK_MQTT_PREFIX: 'park-e2e', // 不和开发环境的模拟器混在一起
   },
 })
 const stop = () => {

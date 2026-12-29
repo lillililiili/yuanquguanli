@@ -43,3 +43,9 @@ park:
     bucket: ${PARK_S3_BUCKET:park}
     access-key: ${PARK_S3_ACCESS_KEY}
     secret-key: ${PARK_S3_SECRET_KEY}
+  # 设备消息服务。不填地址就不连，页面照常用，只是没有新读数。地址例 mqtts://emqx.local:8883
+  mqtt:
+    url: ${PARK_MQTT_URL:}
+    username: ${PARK_MQTT_USER:}
+    password: ${PARK_MQTT_PASSWORD:}
+    topic-prefix: ${PARK_MQTT_PREFIX:park}
