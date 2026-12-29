@@ -30,7 +30,7 @@
 
 测点地址是“点位编号.测点代码”，清单在 `server/src/main/resources/db/devdata/R__m03_gateways_points.sql`。
 
-`cameraChannelNo` 是摄像机的点位编号，算法和结果的码见 `docs/02` 的 M08。命令行启动时，每半分钟自动过一次闸、识别到一次人员或车辆。
+`cameraChannelNo` 是摄像机的点位编号，算法和结果的码见 `docs/02` 的 M08。命令行启动时，每半分钟自动过一次闸、识别到一次人员或车辆。识别结果都带同一张画出来的图 `snapshot.jpg`，图上写着“模拟画面”；不想带图，`snapshot` 写 `null`。
 
 ## 数字之间的关系
 
