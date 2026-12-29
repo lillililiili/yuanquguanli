@@ -1,14 +1,10 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
-import { addLog } from './store'
-if (sessionStorage.getItem('park-login-record')) {
-  sessionStorage.removeItem('park-login-record')
-  addLog('用户 admin 登录系统', '系统')
-}
 import './styles.css'
 import './theme.css'
 import './integration.css'
+import './components/base.css'
 
 // 屏蔽浏览器无害的 ResizeObserver 循环提示
 const RO_MSG = /ResizeObserver loop/

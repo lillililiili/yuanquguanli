@@ -1,0 +1,45 @@
+# 正式环境的配置。带 ${} 又没有默认值的，必须用环境变量给，不给就启动不了。
+spring:
+  application.name: park-server
+  datasource:
+    # stringtype=unspecified 让 IP、JSON 这类列能直接收文本
+    url: ${PARK_DB_URL}
+    username: ${PARK_DB_USER}
+    password: ${PARK_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 20
+      connection-timeout: 5000
+      data-source-properties.stringtype: unspecified
+  data.redis:
+    url: ${PARK_REDIS_URL}
+    timeout: 2s
+    connect-timeout: 2s
+  flyway:
+    locations: classpath:db/migration
+  servlet.multipart:
+    max-file-size: 20MB
+    max-request-size: 21MB
+  jackson:
+    default-property-inclusion: always
+server:
+  port: 8080
+  shutdown: graceful
+  # 前面有反向代理时设为 native，操作日志才能记到真实 IP
+  forward-headers-strategy: ${PARK_FORWARD_HEADERS:none}
+  error.include-message: never
+mybatis-plus:
+  global-config:
+    banner: false
+park:
+  cookie-secure: true
+  session-ttl: 8h
+  remember-ttl: 7d
+  login-max-failures: 5
+  login-lock-time: 15m
+  admin-password: ${PARK_ADMIN_PASSWORD:}
+  admin-password-file: ""
+  storage:
+    endpoint: ${PARK_S3_ENDPOINT}
+    bucket: ${PARK_S3_BUCKET:park}
+    access-key: ${PARK_S3_ACCESS_KEY}
+    secret-key: ${PARK_S3_SECRET_KEY}

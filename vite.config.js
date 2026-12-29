@@ -1,17 +1,33 @@
 import { defineConfig } from 'vite'
-import { loginPlugin } from './scripts/login.mjs'
 import react from '@vitejs/plugin-react'
-import { viteSingleFile } from 'vite-plugin-singlefile'
 
-export default defineConfig(({ mode }) => {
-  const single = mode === 'single' || process.env.SINGLE === '1'
-  return {
-    base: './',
-    plugins: [react(), ...(single ? [viteSingleFile()] : []), loginPlugin()],
-    build: { outDir: single ? 'dist-single' : 'dist', chunkSizeWarningLimit: 4000 },
-    server: { host: '127.0.0.1', port: 4173, fs: {
-      deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.park-key', '**/本机登录信息.txt'],
-    } },
-    preview: { host: true, port: 4173 },
-  }
+const backend = process.env.PARK_BACKEND || 'http://127.0.0.1:8080'
+const proxy = {
+  '/api': { target: backend },
+  '/ws': { target: backend, ws: true },
+}
+
+// 打包时把假页面换成空文件，假数据、演示视频都不进正式包
+const dropFakePages = {
+  name: 'drop-fake-pages',
+  apply: 'build',
+  enforce: 'pre',
+  load: (id) => (id.endsWith('/src/fakePages.jsx') ? 'export default null' : null),
+}
+
+export default defineConfig({
+  base: './',
+  plugins: [react(), dropFakePages],
+  build: { chunkSizeWarningLimit: 4000 },
+  server: {
+    host: '127.0.0.1',
+    port: 4173,
+    strictPort: true,
+    proxy,
+    fs: {
+      deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.park-key', '**/本机登录信息.txt', '**/local-admin-password.txt'],
+    },
+  },
+  preview: { host: '127.0.0.1', port: 4173, strictPort: true, proxy },
+  test: { include: ['src/**/*.test.{js,jsx}'], environment: 'jsdom' },
 })

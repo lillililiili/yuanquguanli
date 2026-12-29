@@ -1,3 +1,5 @@
+import { ui, go } from './bus'
+export { ui, go }
 import { useSyncExternalStore, useEffect, useState } from 'react'
 import { seedEvents, makeScenarioEvent, SCENARIO_EVENTS, STEPS, addSec } from './data/events'
 import { STAFF } from './data/park'
@@ -304,23 +306,9 @@ export function useTick(ms = 1000) {
 }
 
 // ———————— UI 总线（跨组件命令：打开事件、打开助手、高亮等） ————————
-const bus = new Map()
-export const ui = {
-  on(name, fn) {
-    if (!bus.has(name)) bus.set(name, new Set())
-    bus.get(name).add(fn)
-    return () => bus.get(name).delete(fn)
-  },
-  emit(name, ...args) {
-    ;(bus.get(name) || []).forEach((fn) => fn(...args))
-  },
-}
 export function toast(text, type = 'info') {
   if (replaying) return
   ui.emit('toast', { text, type, id: Math.random() })
-}
-export function go(hash) {
-  if (location.hash !== hash) location.hash = hash
 }
 
 // ———————— 动作 ————————

@@ -3,6 +3,8 @@ import { useState } from 'react'
 import Chart, { hexA } from './Chart'
 import Icon, { CAT_ICON, CAT_COLOR } from './Icon'
 import { AlertStatus } from './AlertStatus'
+import { Card, Seg, Mini, Bar, Modal, Switch, Loading, Empty, FilterBar, Pager, SearchBox } from './base'
+export { Card, Seg, Mini, Bar, Modal, Switch, Loading, Empty, FilterBar, Pager, SearchBox }
 import { STEPS, SIM_DATE, simSec, useStore, useTick, kpis } from '../store'
 import { accessAt, CHARGERS, ZONES, SPACE_N } from '../data/access'
 import {
@@ -19,36 +21,6 @@ import {
 } from '../data/energy'
 import { loadOption } from './LoadTrend'
 
-export function Card({ title, sub, right, children, className = '', style, bodyStyle, id }) {
-  return (
-    <div className={'card ' + className} style={style} id={id}>
-      {title && (
-        <div className="card-h">
-          <h3>{title}</h3>
-          {sub && <span className="sub">{sub}</span>}
-          {right && <div className="r">{right}</div>}
-        </div>
-      )}
-      <div className="card-b" style={bodyStyle}>
-        {children}
-      </div>
-    </div>
-  )
-}
-export function Seg({ items, value, onChange }) {
-  return (
-    <div className="seg">
-      {items.map((it) => {
-        const [k, l] = Array.isArray(it) ? it : [it, it]
-        return (
-          <button key={k} className={value === k ? 'on' : ''} onClick={() => onChange(k)}>
-            {l}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
 export function Kpi({ illustrated = false, icon, grad, label, value, unit, sub, onClick, detail, id }) {
   const [open, setOpen] = useState(false)
   const activate = onClick || (() => setOpen(true))
@@ -313,25 +285,6 @@ export function Steps({ e }) {
     </div>
   )
 }
-export function Mini({ label, value, unit, color = 'var(--t1)', sub }) {
-  return (
-    <div className="stat">
-      <span className="l">{label}</span>
-      <span className="v" style={{ color }}>
-        {value}
-        <small style={{ fontSize: 12, color: 'var(--t3)', marginLeft: 3, fontWeight: 400 }}>{unit}</small>
-      </span>
-      {sub && <span className="l">{sub}</span>}
-    </div>
-  )
-}
-export function Bar({ v, color }) {
-  return (
-    <div className="bar">
-      <i style={{ width: Math.min(100, v) + '%', background: color }} />
-    </div>
-  )
-}
 export function AiBadge({ children = 'AI' }) {
   return (
     <span className="tag purple">
@@ -341,73 +294,6 @@ export function AiBadge({ children = 'AI' }) {
   )
 }
 
-export function Modal({ title, icon = 'Info', width = 560, onClose, children, foot }) {
-  return (
-    <>
-      <div className="mask" onClick={onClose} />
-      <div className="modal" style={{ width }}>
-        <div className="modal-h">
-          <Icon name={icon} color="#0a8f80" />
-          {title}
-          <button className="hbtn" style={{ marginLeft: 'auto', color: '#666' }} onClick={onClose}>
-            <Icon name="X" />
-          </button>
-        </div>
-        <div className="modal-b">{children}</div>
-        {foot && (
-          <div className="row" style={{ justifyContent: 'flex-end', gap: 8, padding: '0 20px 16px' }}>
-            {foot}
-          </div>
-        )}
-      </div>
-    </>
-  )
-}
-export function Switch({ on, onChange }) {
-  return (
-    <span
-      role="switch"
-      aria-checked={!!on}
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          e.stopPropagation()
-          onChange(!on)
-        }
-      }}
-      onClick={(e) => {
-        e.stopPropagation()
-        onChange(!on)
-      }}
-      style={{
-        width: 34,
-        height: 19,
-        borderRadius: 10,
-        background: on ? 'var(--sg-500)' : '#cfd8d6',
-        position: 'relative',
-        cursor: 'pointer',
-        flex: 'none',
-        transition: '.2s',
-        display: 'inline-block',
-      }}
-    >
-      <i
-        style={{
-          position: 'absolute',
-          top: 2,
-          left: on ? 17 : 2,
-          width: 15,
-          height: 15,
-          borderRadius: '50%',
-          background: '#fff',
-          transition: '.2s',
-          boxShadow: '0 1px 2px rgba(0,0,0,.2)',
-        }}
-      />
-    </span>
-  )
-}
 export function downloadCSV(name, rows) {
   function field(value) {
     let text = String(value ?? '')
@@ -454,149 +340,6 @@ export function usePaged(list, size0 = 10) {
     },
     reset: () => setPage0(1),
   }
-}
-export function Loading({ on, children, style }) {
-  return (
-    <div className={'ldwrap' + (on ? ' ld' : '')} style={style}>
-      {children}
-      {on && (
-        <div className="ldspin">
-          <i />
-        </div>
-      )}
-    </div>
-  )
-}
-export function Empty({ text = '暂无数据', icon = 'Inbox' }) {
-  return (
-    <div className="empty">
-      <Icon name={icon} size={30} />
-      <div>{text}</div>
-    </div>
-  )
-}
-export function FilterBar({ children, right }) {
-  return (
-    <div className="row fbar" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-      {children}
-      <div className="row" style={{ marginLeft: 'auto', gap: 8 }}>
-        {right}
-      </div>
-    </div>
-  )
-}
-export function Pager({ pg, sizes = [10, 20, 50], compact }) {
-  const { page, pages, total, size, setPage, setSize } = pg
-  const nums = []
-  const lo = Math.max(1, Math.min(page - 2, pages - 4)),
-    hi = Math.min(pages, lo + 4)
-  for (let i = lo; i <= hi; i++) nums.push(i)
-  const b = (on) => ({
-    minWidth: 28,
-    height: 28,
-    padding: '0 6px',
-    borderRadius: 6,
-    border: '1px solid ' + (on ? 'var(--sg-500)' : 'var(--line)'),
-    background: on ? 'var(--sg-600)' : '#fff',
-    color: on ? '#fff' : 'var(--t2)',
-    fontSize: 12.5,
-  })
-  return (
-    <div
-      className="row pager"
-      style={{ justifyContent: 'flex-end', gap: 6, padding: '8px 0 0', fontSize: 12.5, flexWrap: 'wrap' }}
-    >
-      <span className="muted">
-        共{' '}
-        <b className="num" style={{ color: 'var(--t1)' }}>
-          {total.toLocaleString()}
-        </b>{' '}
-        条
-      </span>
-      {!compact && (
-        <select
-          value={size}
-          onChange={(e) => setSize(+e.target.value)}
-          style={{ height: 28, borderRadius: 6, border: '1px solid var(--line)', padding: '0 6px', fontSize: 12.5 }}
-        >
-          {sizes.map((s) => (
-            <option key={s} value={s}>
-              {s} 条/页
-            </option>
-          ))}
-        </select>
-      )}
-      <button style={b(false)} disabled={page <= 1} onClick={() => setPage(page - 1)}>
-        ‹
-      </button>
-      {lo > 1 && (
-        <>
-          <button style={b(false)} onClick={() => setPage(1)}>
-            1
-          </button>
-          {lo > 2 && <span className="muted">…</span>}
-        </>
-      )}
-      {nums.map((n) => (
-        <button key={n} style={b(n === page)} onClick={() => setPage(n)}>
-          {n}
-        </button>
-      ))}
-      {hi < pages && (
-        <>
-          {hi < pages - 1 && <span className="muted">…</span>}
-          <button style={b(false)} onClick={() => setPage(pages)}>
-            {pages}
-          </button>
-        </>
-      )}
-      <button style={b(false)} disabled={page >= pages} onClick={() => setPage(page + 1)}>
-        ›
-      </button>
-      {!compact && (
-        <span className="muted row" style={{ gap: 4 }}>
-          跳至
-          <input
-            type="number"
-            min="1"
-            max={pages}
-            defaultValue=""
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                const v = Math.min(pages, Math.max(1, +e.target.value || 1))
-                setPage(v)
-              }
-            }}
-            style={{ width: 44, height: 28, border: '1px solid var(--line)', borderRadius: 6, padding: '0 4px' }}
-          />
-          页
-        </span>
-      )}
-    </div>
-  )
-}
-export function SearchBox({ value, onChange, placeholder = '搜索', width = 200 }) {
-  return (
-    <div
-      className="row"
-      style={{
-        border: '1px solid var(--line)',
-        borderRadius: 7,
-        padding: '0 8px',
-        height: 30,
-        width,
-        background: '#fff',
-      }}
-    >
-      <Icon name="Search" size={14} color="#8a9a98" />
-      <input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        style={{ border: 0, outline: 0, flex: 1, fontSize: 12.5, minWidth: 0 }}
-      />
-    </div>
-  )
 }
 export function Sel({ value, onChange, items, label }) {
   return (

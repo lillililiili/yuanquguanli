@@ -1,0 +1,42 @@
+# 本地开发用的依赖服务。密码只给本机用，正式环境另配。
+# 起基础服务：docker compose -f deploy/compose.yml up -d
+# 要视频时加：--profile video
+name: yuanqu
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: park
+      POSTGRES_USER: park
+      POSTGRES_PASSWORD: park_local
+      TZ: Asia/Shanghai
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U park -d park"]
+      interval: 3s
+      retries: 20
+  redis:
+    image: redis:8-alpine
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+  storage: # 照片和附件，S3 接口
+    image: chrislusf/seaweedfs:4.59
+    command: server -dir=/data -s3 -s3.port=9000 -s3.config=/etc/seaweedfs/s3.json -ip.bind=0.0.0.0
+    ports: ["127.0.0.1:9000:9000"]
+    volumes:
+      - objects:/data
+      - ./s3.json:/etc/seaweedfs/s3.json:ro
+  emqx: # 设备消息
+    image: emqx/emqx:5.8.6
+    ports: ["127.0.0.1:1883:1883", "127.0.0.1:18083:18083"]
+  zlmediakit: # 视频转流
+    image: zlmediakit/zlmediakit@sha256:1616734c83558cea0c6fd756e5fb400325c0a5efb904592bbf70b494f90993c9
+    profiles: [video]
+    ports: ["127.0.0.1:8088:80", "127.0.0.1:8554:554"]
+volumes:
+  pgdata:
+  objects:
