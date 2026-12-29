@@ -38,6 +38,8 @@ park:
   login-lock-time: 15m
   admin-password: ${PARK_ADMIN_PASSWORD:}
   admin-password-file: ""
+  # 加密模型密钥用，至少 16 位。没设时平台能启动，但存不了模型密钥；换了要重新填一遍模型密钥
+  model-key-secret: ${PARK_MODEL_KEY_SECRET:}
   storage:
     endpoint: ${PARK_S3_ENDPOINT}
     bucket: ${PARK_S3_BUCKET:park}

@@ -13,6 +13,7 @@ server.address: 127.0.0.1
 park:
   cookie-secure: false
   admin-password-file: ../local-admin-password.txt
+  model-key-secret: only-for-local-dev-not-for-production
   storage:
     endpoint: http://127.0.0.1:9000
     bucket: park
