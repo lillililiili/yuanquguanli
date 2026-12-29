@@ -20,7 +20,7 @@ export default function Twin({ params: [buildingId, floorId, deviceId] }) {
     <div className="page tw-page">
       <nav className="card tw-crumb" aria-label="位置">
         <Icon name="Box" size={18} color="#0a8f80" />
-        <a href="#/twin" aria-current={!building ? 'page' : undefined}>恒源园区</a>
+        <a href="#/twin" aria-current={!building ? 'page' : undefined}>园区</a>
         {building && <><Icon name="ChevronRight" size={14} /><a href={'#/twin/' + building.id} aria-current={!floorId ? 'page' : undefined}>{building.name}</a></>}
         <div>
           {data.map((b) => (
