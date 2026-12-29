@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { api, checkPage, login, watch } from './checks'
 import { DEV_PASSWORD, sql } from './db.mjs'
-import { nextPass } from '../tools/device-simulator/model.mjs'
+import { dayPassages } from '../tools/device-simulator/model.mjs'
 
 const open = async (page, user, path = '') => {
   await page.goto('/#/access' + path)
@@ -110,21 +110,28 @@ test('通行记录：统计、列表、导出一致，刷新不丢条件', async
   expect(errors).toEqual([])
 })
 
-test('模拟器过闸：车辆入口只进，车辆出口只出，别的闸两边都能走', () => {
+test('模拟器过闸：先进后出，车道不走反，重算一遍编号不变', () => {
+  const start = Date.parse('2026-12-29T00:00:00+08:00')
+  const people = Array.from({ length: 100 }, (_, i) => ({ person_no: '人' + i, plate_no: i < 50 ? '车' + i : null }))
+  const names = { 入口: '车辆入口 1#道闸', 出口: '车辆出口 2#道闸', 东侧: '东侧车行道闸', 主入口: '主入口人行闸机' }
+  const gates = Object.entries(names).map(([code, name]) => ({ code, name, type: name.includes('车') ? 'VEHICLE' : 'PERSON' }))
+  const all = dayPassages(start, people, gates)
+  expect(dayPassages(start, people, gates)).toEqual(all)
+  expect(new Set(all.map((x) => x.recordNo)).size).toBe(all.length)
+
   const inside = new Set()
   const seen = {}
-  for (let i = 0; i < 2000; i++) {
-    const [name, type] = [['车辆入口 1#道闸', 'VEHICLE'], ['车辆出口 2#道闸', 'VEHICLE'], ['东侧车行道闸', 'VEHICLE'], ['主入口人行闸机', 'PERSON']][i % 4]
-    const was = new Set(inside)
-    const p = nextPass({ name, type }, type === 'VEHICLE' ? ['车1', '车2', '车3'] : ['人1', '人2'], inside)
-    if (!p) continue
-    expect(was.has(p.id)).toBe(p.direction === 'OUT') // 在里面才能出，不在里面才能进
-    ;(seen[name] ??= new Set()).add(p.direction)
+  for (const x of all.filter((x) => x.result === 'PASSED')) {
+    const who = x.plateNo || x.personNo
+    expect(inside.has(who)).toBe(x.direction === 'OUT')
+    inside[x.direction === 'IN' ? 'add' : 'delete'](who)
+    ;(seen[x.gateCode] ??= new Set()).add(x.direction)
   }
-  expect([...seen['车辆入口 1#道闸']]).toEqual(['IN'])
-  expect([...seen['车辆出口 2#道闸']]).toEqual(['OUT'])
-  expect(seen['东侧车行道闸'].size).toBe(2)
-  expect(seen['主入口人行闸机'].size).toBe(2)
+  expect(inside.size).toBe(0) // 晚上都走了
+  expect([...seen.入口]).toEqual(['IN'])
+  expect([...seen.出口]).toEqual(['OUT'])
+  expect(seen.东侧.size).toBe(2)
+  expect(seen.主入口.size).toBe(2)
 })
 
 test('没权限的人进不来，接口断开能重试', async ({ page }) => {

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
 import mqtt from 'mqtt'
-import { electric, initialDevice, nextPass, noise, Storage, valueOf, warm } from './model.mjs'
+import { dayPassages, electric, initialDevice, midnight, noise, Storage, valueOf, warm } from './model.mjs'
 
 const MIN = 60_000
 const CHUNK = 400
@@ -29,7 +29,7 @@ const round = (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)
 /**
  * @param history 启动时补发过去几小时的数据
  * @param models 扮演算法服务，每 10 分钟报一次负荷预测和离园预测，超上限再报一个削峰方案
- * @param passages 有出入口和人员档案时，每半分钟造一条过闸记录和一条识别结果
+ * @param passages 登记过的人和车按每天的点过闸，今天的从零点补起；每半分钟造一条识别结果
  * @returns 可以在测试里直接控制的对象，方法和网页接口一样
  */
 export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = 'park', database = 'park', port = 8090, history = 0, passages = false, models = false, log = () => {} } = {}) {
@@ -39,6 +39,9 @@ export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = '
   const gateways = rows(database, 'SELECT code FROM gateways WHERE deleted_at IS NULL').map((g) => g.code)
   const devices = new Map()
   for (const p of points) if (!devices.has(p.point_code)) devices.set(p.point_code, initialDevice(p))
+  const gates = passages ? rows(database, 'SELECT code, name, type FROM gates WHERE deleted_at IS NULL ORDER BY id') : []
+  const people = passages ? rows(database, `SELECT DISTINCT ON (p.id) p.person_no, v.plate_no FROM people p
+    LEFT JOIN vehicles v ON v.person_id = p.id AND v.deleted_at IS NULL WHERE p.deleted_at IS NULL ORDER BY p.id, v.id`) : []
   const storage = new Storage()
   const fixed = new Map() // 测点地址 -> 固定值，用来造异常
   const silent = new Set() // 不上报的设备
@@ -117,18 +120,24 @@ export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = '
   }
 
   // ———— 过闸 ————
-  const inside = new Set()
-  async function pass() {
-    const gates = rows(database, 'SELECT code, name, type FROM gates WHERE deleted_at IS NULL')
-    const people = rows(database, 'SELECT person_no FROM people WHERE deleted_at IS NULL')
-    const vehicles = rows(database, 'SELECT plate_no FROM vehicles WHERE deleted_at IS NULL')
-    const gate = gates[Math.floor(Math.random() * gates.length)]
-    if (!gate) return
-    const who = gate.type === 'VEHICLE' ? vehicles : people
-    const p = nextPass(gate, who.map((x) => x.plate_no || x.person_no), inside)
-    if (!p) return
-    const x = who.find((x) => (x.plate_no || x.person_no) === p.id)
-    await passage({ gateCode: gate.code, direction: p.direction, subjectType: x.plate_no ? 'VEHICLE' : 'PERSON', method: x.plate_no ? 'PLATE' : Math.random() < 0.7 ? 'FACE' : 'CARD', result: 'PASSED', personNo: x.person_no, plateNo: x.plate_no })
+  let passed = null // 过闸报到哪一刻了
+  async function pass(now = Date.now()) {
+    const from = passed ?? Math.min(midnight(now), now - history * 60 * MIN)
+    const due = []
+    for (let d = midnight(from); d <= now; d += DAY) due.push(...dayPassages(d, people, gates).filter((x) => x.passedAt > from && x.passedAt <= now))
+    // 车停到空车位上，走了让出来
+    const cars = due.filter((x) => x.plateNo)
+    const free = cars.length ? rows(database, "SELECT space_no FROM parking_spaces WHERE status = 'FREE' AND usage_type <> 'VISITOR' AND deleted_at IS NULL ORDER BY random()").map((x) => x.space_no) : []
+    const parked = {}
+    for (const x of cars) {
+      if (x.direction === 'IN') parked[x.plateNo] = x.spaceNo = free.pop()
+      else if (parked[x.plateNo]) free.push(parked[x.plateNo])
+    }
+    for (const [gateway, type] of [['GW-PARKING', 'VEHICLE'], ['GW-ACCESS', 'PERSON']]) {
+      const items = due.filter((x) => x.subjectType === type).map((x) => ({ ...x, passedAt: iso(x.passedAt) }))
+      while (items.length) await publish(gateway, 'passages', { messageNo: randomUUID(), items: items.splice(0, CHUNK) })
+    }
+    passed = now // 发完才往前走，没发出去的下次重发
   }
   const passage = (p) => publish(p.subjectType === 'VEHICLE' ? 'GW-PARKING' : 'GW-ACCESS', 'passages', { messageNo: randomUUID(), items: [{ recordNo: randomUUID(), passedAt: iso(Date.now()), ...p }] })
   const recognition = (r) => publish('GW-SECURITY', 'recognitions', { messageNo: randomUUID(), items: [{ recordNo: randomUUID(), capturedAt: iso(Date.now()), box: [0.44, 0.36, 0.12, 0.42], snapshot: SNAPSHOT, ...r }] })
@@ -265,6 +274,7 @@ export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = '
     timers.push(setInterval(run, MIN))
   }, MIN - (Date.now() % MIN))
   if (passages) {
+    await pass()
     timers.push(setInterval(() => pass().catch((e) => log('过闸出错：' + e.message)), 30_000))
     timers.push(setInterval(() => see().catch((e) => log('识别出错：' + e.message)), 30_000))
   }

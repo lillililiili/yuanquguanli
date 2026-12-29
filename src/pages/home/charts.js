@@ -27,7 +27,7 @@ export function peakOption(items) {
       return `${i.date}<br/>${i.maxKw == null ? '没有读数' : `最高 ${num(i.maxKw, 1)} kW，${clock(i.maxAt)}`}`
     } },
     xAxis: { type: 'category', data: items.map((i) => `${+i.date.slice(5, 7)}/${+i.date.slice(8)}`), ...C.axis },
-    yAxis: { type: 'value', name: 'kW', nameTextStyle: { color: '#8a9a98' }, ...C.axis },
+    yAxis: { type: 'value', name: 'kW', ...C.axis },
     series: [{ name: '每日最高负荷', type: 'bar', barMaxWidth: 22, data: items.map((i) => i.maxKw), itemStyle: { color: C.sg2, borderRadius: [3, 3, 0, 0] } }],
   }
 }

@@ -6,7 +6,6 @@ export const CATEGORY_COLOR = { HVAC: C.sg2, LIGHTING: C.blue, POWER: C.orange, 
 export const clock = (t) => dateTime(t).slice(11, 16)
 const HOUR = 3600_000
 const legend = { top: 0, right: 0, itemWidth: 12, itemHeight: 7, textStyle: { fontSize: 12, color: '#4d5f5d' } }
-const nameTextStyle = { color: '#8a9a98' }
 const kwh = (v) => (v == null ? '—' : num(v, 1) + ' kWh')
 
 /** 预测里还没到的最高一点；没有预测或都过去了返回 null */
@@ -43,7 +42,7 @@ export function loadOption(curve, date) {
       ...ps.map((p) => `${p.marker}${p.seriesName} ${p.value[1] == null ? '—' : num(p.value[1], 1) + ' kW'}`)].join('<br/>') },
     xAxis: { type: 'time', min: start, max: start + 24 * HOUR, ...C.axis, splitLine: { show: false },
       axisLabel: { ...C.axis.axisLabel, formatter: clock } },
-    yAxis: { type: 'value', name: 'kW', nameTextStyle, ...C.axis, max: (v) => Math.ceil(Math.max(v.max, curve.limitKw || 0) / 100 + 0.5) * 100 },
+    yAxis: { type: 'value', name: 'kW', ...C.axis, max: (v) => Math.ceil(Math.max(v.max, curve.limitKw || 0) / 100 + 0.5) * 100 },
     series,
   }
 }
@@ -88,7 +87,7 @@ export function carbonOption(items) {
     grid: { left: 40, right: 8, top: 28, bottom: 22 },
     tooltip: { ...C.tip, confine: true, valueFormatter: (v) => (v == null ? '—' : num(v, 2) + ' t') },
     xAxis: { type: 'category', data: items.map((i) => `${+i.date.slice(5, 7)}/${+i.date.slice(8)}`), ...C.axis },
-    yAxis: { type: 'value', name: 't', nameTextStyle, ...C.axis },
+    yAxis: { type: 'value', name: 't', ...C.axis },
     series: [{ name: '碳排放', type: 'bar', barMaxWidth: 25, data: items.map((i) => (i.carbonKg == null ? null : i.carbonKg / 1000)),
       itemStyle: { color: C.sg2, borderRadius: [3, 3, 0, 0] } }],
   }
