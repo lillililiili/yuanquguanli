@@ -77,7 +77,7 @@ export default function EventDetail({ id, onChanged }) {
               <span className="muted num">{e.eventNo}</span>
             </div>
             <div className="row muted ev-facts">
-              <span><Icon name="MapPin" size={13} />{placeOf(e)}</span>
+              <span><Icon name="MapPin" size={13} />{placeOf(e)}<TwinLink e={e} /></span>
               {e.deviceName && <span><Icon name="Cpu" size={13} />{e.deviceName}（{e.assetNo}）</span>}
               <span><Icon name="Clock" size={13} />{dateTime(e.occurredAt)}</span>
               <span>{e.sourceText}{e.signalCount > 1 && ` · ${e.signalCount} 次告警`}</span>
@@ -97,6 +97,14 @@ export default function EventDetail({ id, onChanged }) {
       <Records e={e} />
     </div>
   )
+}
+
+/** 去数字孪生看现场：设备读数和同房间的摄像机都在那里 */
+function TwinLink({ e }) {
+  const { permissions } = useSession()
+  if (!e.buildingId || !can(permissions, 'twin:view')) return null
+  const path = [e.buildingId, e.floorId, e.floorId && e.deviceId].filter(Boolean)
+  return <a href={'#/twin/' + path.join('/')}>看现场</a>
 }
 
 /** 下载处置记录和现场照片 */

@@ -201,6 +201,12 @@ test('登记事件：选到设备，连点两下只有一条，刷新还在', as
   await expect(page.getByText('未接入')).toBeVisible()
   await checkPage(page)
   expect(sql('SELECT count(*) FROM events')).toBe('1')
+  await page.getByRole('link', { name: '看现场' }).click()
+  await expect(page).toHaveURL(/#\/twin\/\d+\/\d+\/\d+$/)
+  await expect(page.locator('.tw-page')).toContainText('2#干式变压器')
+  await expect(page.locator('.tw-page')).toContainText('变压器异响')
+  await page.goBack()
+  await expect(page.locator('.ev-head')).toContainText('变压器异响')
   expect(errors).toEqual([])
 })
 
