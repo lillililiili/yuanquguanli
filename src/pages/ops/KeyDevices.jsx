@@ -10,12 +10,8 @@ import { can, useSession } from '../../session'
 import { useLoad } from '../power/useLoad'
 import CreateOrder from './CreateOrder'
 import Trend from './Trend'
+import { iconOf } from './icons'
 import { isNumber, live, normal, offset, place, reading } from './reading'
-
-const ICONS = {
-  TRANSFORMER: 'UtilityPole', CABINET: 'PanelsTopLeft', BMS: 'BatteryCharging', PCS: 'BatteryCharging', PV_INVERTER: 'Sun',
-  AHU: 'Fan', FAN: 'Fan', AC: 'AirVent', PUMP: 'Droplets', ELEVATOR: 'ArrowUpDown', CHARGER: 'PlugZap', METER: 'Gauge',
-}
 
 /** 重点设备：左边按类型选，中间看读数和曲线，右边看要处理什么 */
 export default function KeyDevices({ items, error, onRetry }) {
@@ -52,7 +48,7 @@ export default function KeyDevices({ items, error, onRetry }) {
                   setOpen(shown ? null : g.code)
                   if (g !== current) setId(g.devices[0].id)
                 }}>
-                <span className="dv-symbol"><Icon name={ICONS[g.code] || 'Box'} size={18} /></span>
+                <span className="dv-symbol"><Icon name={iconOf(g.code)} size={18} /></span>
                 <b>{g.name}</b><small>{g.devices.length} 台</small>
                 {abnormal > 0 && <em>{abnormal} 台偏离</em>}
                 <Icon name="ChevronRight" size={15} />

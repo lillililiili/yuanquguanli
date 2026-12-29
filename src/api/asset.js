@@ -2,6 +2,8 @@
 import { del, download, get, post, postForm, put } from './request'
 
 export const listBuildings = () => get('/buildings')
+/** 每栋楼的设备数、离线数、没归档的事件数 */
+export const buildingStatus = () => get('/buildings/status')
 export const getBuilding = (id, signal) => get('/buildings/' + id, undefined, signal)
 export const getFloor = (id, signal) => get('/floors/' + id, undefined, signal)
 
