@@ -47,7 +47,8 @@ class WorkOrderController {
     public final String assetNo;
     public final String location;
     public final String assigneeName;
-    public final Status status;
+    public final String status;
+    public final String statusText;
     public final OffsetDateTime createdAt;
     public final OffsetDateTime completedAt;
     public final Long durationMinutes;
@@ -64,7 +65,8 @@ class WorkOrderController {
       assetNo = o.assetNoSnapshot;
       location = o.locationSnapshot;
       assigneeName = o.assigneeNameSnapshot;
-      status = o.status;
+      status = o.status.name();
+      statusText = o.statusText();
       createdAt = o.createdAt;
       completedAt = o.completedAt;
       durationMinutes = o.completedAt == null ? null : Duration.between(o.createdAt, o.completedAt).toMinutes();
@@ -163,7 +165,7 @@ class WorkOrderController {
         new Column<>("资产编号", 20, o -> o.assetNo),
         new Column<>("位置", 28, o -> o.location),
         new Column<>("负责人", 12, o -> o.assigneeName),
-        new Column<>("状态", 10, o -> o.status),
+        new Column<>("状态", 10, o -> o.statusText),
         new Column<>("创建时间", 22, o -> o.createdAt),
         new Column<>("完成时间", 22, o -> o.completedAt),
         new Column<>("用时（分钟）", 14, o -> o.durationMinutes),

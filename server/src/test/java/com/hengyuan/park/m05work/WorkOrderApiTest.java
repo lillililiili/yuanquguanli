@@ -143,6 +143,30 @@ class WorkOrderApiTest extends ApiTestBase {
   }
 
   @Test
+  void 事件工单交了结果显示待复核_统计还算处理中_退回后变回来() throws Exception {
+    JsonNode e = ok(duty.call("POST", "/events", Map.of("title", "新风机停机", "category", "DEVICE", "level", "NORMAL",
+        "deviceId", String.valueOf(device)), "Idempotency-Key", key()));
+    String path = "/events/" + e.get("id").asString();
+    e = ok(duty.call("POST", path + "/analysis", Map.of("riskLevel", "LOW", "summary", "停机", "version", e.get("version").asInt()), "Idempotency-Key", key()));
+    e = ok(duty.call("POST", path + "/notify", Map.of("receiverIds", List.of(user("worker")), "channels", List.of("IN_APP"),
+        "version", e.get("version").asInt()), "Idempotency-Key", key()));
+    e = ok(duty.call("POST", path + "/dispatch", Map.of("assigneeId", user("worker"), "version", e.get("version").asInt()), "Idempotency-Key", key()));
+    JsonNode o = get(worker, "/work-orders/" + e.get("workOrderId").asString());
+    o = ok(act(worker, o, "accept", Map.of()));
+    o = ok(act(worker, o, "arrive", Map.of()));
+    assertThat(o.get("statusText").asString()).isEqualTo("处理中");
+    o = ok(act(worker, o, "submit", Map.of("result", "换了皮带")));
+    assertThat(o.get("status").asString()).isEqualTo("PROCESSING");
+    assertThat(o.get("statusText").asString()).isEqualTo("待复核");
+    assertThat(get(worker, "/work-orders/mine?open=true").at("/items/0/statusText").asString()).isEqualTo("待复核");
+    assertThat(get(duty, "/work-orders?status=PROCESSING").at("/items/0/statusText").asString()).isEqualTo("待复核");
+    assertThat(get(duty, "/work-orders/counts").at("/byStatus/PROCESSING").asInt()).isEqualTo(1);
+    e = get(duty, path);
+    ok(duty.call("POST", path + "/review", Map.of("passed", false, "comment", "还在响", "version", e.get("version").asInt()), "Idempotency-Key", key()));
+    assertThat(get(worker, "/work-orders/" + o.get("id").asString()).get("statusText").asString()).isEqualTo("处理中");
+  }
+
+  @Test
   void 关闭要填原因_不算平均用时() throws Exception {
     JsonNode o = order();
     assertThat(act(duty, o, "close", Map.of("reason", " ")).code()).isEqualTo(40001);
