@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
 import mqtt from 'mqtt'
-import { electric, initialDevice, noise, Storage, valueOf, warm } from './model.mjs'
+import { electric, initialDevice, nextPass, noise, Storage, valueOf, warm } from './model.mjs'
 
 const MIN = 60_000
 const CHUNK = 400
@@ -117,17 +117,16 @@ export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = '
   // ———— 过闸 ————
   const inside = new Set()
   async function pass() {
-    const gates = rows(database, 'SELECT code, type FROM gates WHERE deleted_at IS NULL')
+    const gates = rows(database, 'SELECT code, name, type FROM gates WHERE deleted_at IS NULL')
     const people = rows(database, 'SELECT person_no FROM people WHERE deleted_at IS NULL')
     const vehicles = rows(database, 'SELECT plate_no FROM vehicles WHERE deleted_at IS NULL')
     const gate = gates[Math.floor(Math.random() * gates.length)]
-    const who = gate && (gate.type === 'VEHICLE' ? vehicles : people)
-    if (!who?.length) return
-    const x = who[Math.floor(Math.random() * who.length)]
-    const id = x.plate_no || x.person_no
-    const out = inside.delete(id)
-    if (!out) inside.add(id)
-    await passage({ gateCode: gate.code, direction: out ? 'OUT' : 'IN', subjectType: x.plate_no ? 'VEHICLE' : 'PERSON', method: x.plate_no ? 'PLATE' : Math.random() < 0.7 ? 'FACE' : 'CARD', result: 'PASSED', personNo: x.person_no, plateNo: x.plate_no })
+    if (!gate) return
+    const who = gate.type === 'VEHICLE' ? vehicles : people
+    const p = nextPass(gate, who.map((x) => x.plate_no || x.person_no), inside)
+    if (!p) return
+    const x = who.find((x) => (x.plate_no || x.person_no) === p.id)
+    await passage({ gateCode: gate.code, direction: p.direction, subjectType: x.plate_no ? 'VEHICLE' : 'PERSON', method: x.plate_no ? 'PLATE' : Math.random() < 0.7 ? 'FACE' : 'CARD', result: 'PASSED', personNo: x.person_no, plateNo: x.plate_no })
   }
   const passage = (p) => publish(p.subjectType === 'VEHICLE' ? 'GW-PARKING' : 'GW-ACCESS', 'passages', { messageNo: randomUUID(), items: [{ recordNo: randomUUID(), passedAt: iso(Date.now()), ...p }] })
   const recognition = (r) => publish('GW-SECURITY', 'recognitions', { messageNo: randomUUID(), items: [{ recordNo: randomUUID(), capturedAt: iso(Date.now()), ...r }] })

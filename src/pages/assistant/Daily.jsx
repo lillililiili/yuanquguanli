@@ -5,9 +5,9 @@ import { newKeeper } from '../../api/request'
 import { toast } from '../../bus'
 import { dateTime } from '../../format'
 import { Empty, ErrorBox, Field, Loading, Modal, useSubmit } from '../../components/base'
+import { split } from './unit'
 
 const today = () => dateTime(new Date()).slice(0, 10)
-const show = (v) => v == null || v === '' ? '—' : typeof v === 'number' ? v.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) : String(v)
 
 export default function Daily({ canExport, onClose, onGo }) {
   const [date, setDate] = useState(today)
@@ -72,7 +72,10 @@ export default function Daily({ canExport, onClose, onGo }) {
             {r.content.sections.map((s) => (
               <section key={s.title}>
                 <h4>{s.title}<button className="btn sm ghost" onClick={() => onGo(s.path)}>查看</button></h4>
-                <dl>{s.data.map((d) => <div key={d.name}><dt>{d.name}</dt><dd>{show(d.value)}</dd></div>)}</dl>
+                <dl>{s.data.map((d) => {
+                  const [name, value] = split(d.name, d.value)
+                  return <div key={d.name}><dt>{name}</dt><dd>{value}</dd></div>
+                })}</dl>
               </section>
             ))}
           </div>

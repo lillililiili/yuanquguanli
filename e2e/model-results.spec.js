@@ -5,7 +5,7 @@ import { checkPage, login, watch } from './checks'
 import { DEV_PASSWORD, sql } from './db.mjs'
 
 const clean = () => sql(`DELETE FROM load_forecasts; DELETE FROM leave_forecasts; DELETE FROM peak_strategies; DELETE FROM device_commands;
-  DELETE FROM access_hourly WHERE denied_count = 77; DELETE FROM load_limits WHERE valid_from > '2020-02-01';
+  DELETE FROM access_hourly; DELETE FROM load_limits WHERE valid_from > '2020-02-01';
   DELETE FROM energy_hourly; DELETE FROM energy_daily; DELETE FROM power_minutely; DELETE FROM power_quality_records; DELETE FROM load_alarms;
   TRUNCATE work_order_logs, work_orders, notifications, event_linkages, event_timelines, event_analyses, alarm_signals, events CASCADE;
   UPDATE power_point_maps SET last_value = NULL, last_quality = NULL, last_collected_at = NULL;

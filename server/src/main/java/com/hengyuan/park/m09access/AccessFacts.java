@@ -49,7 +49,9 @@ class AccessFacts implements AssistantSource {
       flow(out, date, start, end, SubjectType.VEHICLE);
     }
     visitors(out, start, end, only);
-    return out;
+    // 以前的某天一次过闸、一个访客都没有，不给一组 0
+    boolean nothing = !date.equals(today()) && out.stream().flatMap(f -> f.data().values().stream()).allMatch(v -> v == null || v.equals(0));
+    return nothing ? List.of() : out;
   }
 
   /** 在园人数、在场车辆、空车位只有现在的，查以前的日期时不给。那天系统还没报过数，就不给这一组。 */

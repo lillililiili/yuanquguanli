@@ -336,6 +336,7 @@ class SecurityTest extends ApiTestBase {
 
   @Test
   void 给助手的数和页面一样_以前的日期不给现在的数() throws Exception {
+    assertThat(facts.facts(LocalDate.of(2020, 1, 1), null)).isEmpty(); // 从没识别过
     seen("1", "CH-1", "PERIMETER", "CLIMBING", "99", now());
     LocalDate today = now().toLocalDate();
     Map<String, Object> d = facts.facts(today, null).get(0).data();
@@ -344,7 +345,9 @@ class SecurityTest extends ApiTestBase {
     assertThat(d.get("安防告警件数")).isEqualTo(s.get("todayEventCount").asInt());
     assertThat(d.get("摄像机台数")).isEqualTo(s.get("cameraCount").asInt());
     assertThat(d).containsEntry("摄像机在线台数", null);
-    assertThat(facts.facts(today.minusDays(1), null).get(0).data()).containsEntry("识别记录条数", 0).doesNotContainKey("摄像机台数");
+    assertThat(facts.facts(LocalDate.of(2020, 1, 1), null)).isEmpty(); // 那天什么都没有，不给一组 0
+    db.update("UPDATE recognition_records SET captured_at = '2020-01-01 09:00+08'");
+    assertThat(facts.facts(LocalDate.of(2020, 1, 1), null).get(0).data()).containsEntry("识别记录条数", 1).doesNotContainKey("摄像机台数");
   }
 
   @Test

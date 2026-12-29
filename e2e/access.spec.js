@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { api, checkPage, login, watch } from './checks'
 import { DEV_PASSWORD, sql } from './db.mjs'
+import { nextPass } from '../tools/device-simulator/model.mjs'
 
 const open = async (page, user, path = '') => {
   await page.goto('/#/access' + path)
@@ -107,6 +108,23 @@ test('通行记录：统计、列表、导出一致，刷新不丢条件', async
   await expect(dialog(page, '访客台账').getByRole('row', { name: /吴昊/ })).toContainText('139****0001')
   await checkPage(page)
   expect(errors).toEqual([])
+})
+
+test('模拟器过闸：车辆入口只进，车辆出口只出，别的闸两边都能走', () => {
+  const inside = new Set()
+  const seen = {}
+  for (let i = 0; i < 2000; i++) {
+    const [name, type] = [['车辆入口 1#道闸', 'VEHICLE'], ['车辆出口 2#道闸', 'VEHICLE'], ['东侧车行道闸', 'VEHICLE'], ['主入口人行闸机', 'PERSON']][i % 4]
+    const was = new Set(inside)
+    const p = nextPass({ name, type }, type === 'VEHICLE' ? ['车1', '车2', '车3'] : ['人1', '人2'], inside)
+    if (!p) continue
+    expect(was.has(p.id)).toBe(p.direction === 'OUT') // 在里面才能出，不在里面才能进
+    ;(seen[name] ??= new Set()).add(p.direction)
+  }
+  expect([...seen['车辆入口 1#道闸']]).toEqual(['IN'])
+  expect([...seen['车辆出口 2#道闸']]).toEqual(['OUT'])
+  expect(seen['东侧车行道闸'].size).toBe(2)
+  expect(seen['主入口人行闸机'].size).toBe(2)
 })
 
 test('没权限的人进不来，接口断开能重试', async ({ page }) => {

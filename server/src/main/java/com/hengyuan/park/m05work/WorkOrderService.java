@@ -171,7 +171,7 @@ class WorkOrderService {
     if (o.version != version) throw new BizException(ErrorCode.VERSION_CONFLICT);
     if (!allowed(o, Auth.user()).contains(want)) {
       throw new BizException(ErrorCode.WRONG_STATUS, want == Action.CLOSE && o.eventId != null
-          ? "这是事件工单，误报请到事件里归档" : "工单现在是“" + o.status.text() + "”，不能" + what);
+          ? "这是事件工单，误报请到事件里归档" : "工单现在是“" + o.statusText() + "”，不能" + what);
     }
     return o;
   }
@@ -218,7 +218,7 @@ class WorkOrderService {
     }
     if (o.version != version) throw new BizException(ErrorCode.VERSION_CONFLICT);
     if (!allowed(o, Auth.user()).contains(want)) {
-      throw new BizException(ErrorCode.WRONG_STATUS, "工单现在是“" + o.status.text() + "”，不能这样操作，请刷新");
+      throw new BizException(ErrorCode.WRONG_STATUS, "工单现在是“" + o.statusText() + "”，不能这样操作，请刷新");
     }
     return o;
   }
