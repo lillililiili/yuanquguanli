@@ -37,8 +37,10 @@ test('预测和方案报上来，采纳后设备执行成功，刷新还在', as
     await page.getByRole('button', { name: '采纳方案' }).click()
     await page.getByRole('dialog').getByRole('button', { name: '采纳并下发' }).click()
     await expect.poll(() => sql(`SELECT count(*) FROM device_commands WHERE status = 'SUCCEEDED'`), { timeout: 15_000 }).toBe('5')
+    const done = page.locator('.en-strategy').getByText('执行成功')
+    await expect(done).toHaveCount(5) // 页面自己更新
     await page.reload()
-    await expect(page.locator('.en-strategy').getByText('执行成功')).toHaveCount(5)
+    await expect(done).toHaveCount(5)
 
     await page.goto('/#/access')
     await expect(page.getByText('人员通行趋势')).toBeVisible()
