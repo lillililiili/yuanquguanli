@@ -174,6 +174,7 @@ export function valueOf(point, t, e, storage, device) {
     case 'ENV': return { temp_c: jitter(pc, Math.floor(n / 30), 22.5, 1.5), humidity_pct: jitter(key, Math.floor(n / 15), 42, 5), co2_ppm: jitter(key, Math.floor(n / 10), 560, 90), pm25: jitter(key, Math.floor(n / 10), 20, 7) }[code]
     case 'DOOR': return t < (d.openUntil || 0) ? 1 : 0
     case 'CAMERA': return 1
+    case 'PERIMETER': return code === 'ARMED' ? 1 : 0
     case 'FAN': return { switch: d.on ? 1 : 0, current_a: d.on ? jitter(key, n, 6.4, 0.3) : 0, air_volume: d.on ? jitter(key, n, 3600, 90) : 0 }[code]
     case 'AHU': return { switch: d.on ? 1 : 0, filter_pa: d.on ? jitter(key, n, 102, 4) : 0, current_a: d.on ? jitter(key, n, 7.1, 0.2) : 0, air_volume: d.on ? jitter(key, n, 4900, 60) : 0 }[code]
   }

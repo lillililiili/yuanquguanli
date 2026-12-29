@@ -23,6 +23,13 @@ JOIN floors f ON f.building_id = b.id AND f.deleted_at IS NULL
 JOIN rooms r ON r.floor_id = f.id AND r.code = v.room AND r.deleted_at IS NULL
 ON CONFLICT DO NOTHING;
 
+-- 24 个周界探测器在室外，不属于哪栋楼。PERI-01～06 北侧，07～12 东侧，13～18 南侧，19～24 西侧
+INSERT INTO devices (asset_no, point_code, name, category, subsystem_id, is_key, controllable)
+SELECT 'OUT-PERIMETER-' || lpad(i::text, 3, '0'), 'PERI-' || lpad(i::text, 2, '0'),
+  (ARRAY['北侧','东侧','南侧','西侧'])[1 + (i - 1) / 6] || '周界探测器 ' || lpad((1 + (i - 1) % 6)::text, 2, '0'), 'PERIMETER', s.id, false, false
+FROM generate_series(1, 24) i JOIN subsystems s ON s.code = 'SECURITY'
+ON CONFLICT DO NOTHING;
+
 -- 储能要能收充放电计划
 UPDATE devices SET controllable = true WHERE point_code = 'E1-PCS' AND NOT controllable;
 
@@ -80,6 +87,8 @@ SELECT d.id, p.code, p.name, p.unit, 60, p.lo, p.hi FROM (VALUES
   ('ENV','pm25','PM2.5','μg/m³',NULL,75),
   ('DOOR','door_open','门状态',NULL,NULL,NULL),
   ('CAMERA','video_online','视频信号',NULL,1,NULL),
+  ('PERIMETER','ALARM','报警状态',NULL,NULL,NULL),
+  ('PERIMETER','ARMED','布防状态',NULL,NULL,NULL),
   ('FAN','switch','开关状态',NULL,NULL,NULL),
   ('FAN','current_a','电流','A',1,NULL),
   ('FAN','air_volume','风量','m³/h',1000,NULL),

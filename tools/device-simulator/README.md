@@ -20,10 +20,13 @@
 | `/gateway` | `{"code":"GW-BA","online":false}` | 网关断网，约 3 分钟后下面的设备显示未知；改回 `true` 会补传 |
 | `/acks` | `{"mode":"fail"}` | 指令被拒绝；`silent` 是不回应；`ok` 是恢复 |
 | `/passage` | `{"gateCode":"…","direction":"IN","subjectType":"PERSON","method":"CARD","result":"PASSED","personNo":"…"}` | 过一次闸 |
-| `/recognition` | `{"cameraChannelNo":"…","algorithmCode":"…","resultCode":"…","confidencePct":90}` | 识别到一次 |
+| `/recognition` | `{"cameraChannelNo":"B1-F1-CAM1","algorithmCode":"PERIMETER","resultCode":"INTRUSION","confidencePct":92}` | 识别到一次 |
+| `/set` | `{"address":"PERI-01.ALARM","value":1}` | 周界报警，写 0 恢复；`PERI-01.ARMED` 写 0 是撤防 |
 | `/tick` | 不用填 | 马上发一轮 |
 
 测点地址是“点位编号.测点代码”，清单在 `server/src/main/resources/db/devdata/R__m03_gateways_points.sql`。
+
+`cameraChannelNo` 是摄像机的点位编号，算法和结果的码见 `docs/02` 的 M08。命令行启动时，每半分钟自动过一次闸、识别到一次人员或车辆。
 
 ## 数字之间的关系
 

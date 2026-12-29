@@ -24,7 +24,7 @@ const round = (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)
 
 /**
  * @param history 启动时补发过去几小时的数据
- * @param passages 有出入口和人员档案时，每半分钟造一条过闸记录
+ * @param passages 有出入口和人员档案时，每半分钟造一条过闸记录和一条识别结果
  * @returns 可以在测试里直接控制的对象，方法和网页接口一样
  */
 export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = 'park', database = 'park', port = 8090, history = 0, passages = false, log = () => {} } = {}) {
@@ -129,6 +129,13 @@ export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = '
   const passage = (p) => publish(p.subjectType === 'VEHICLE' ? 'GW-PARKING' : 'GW-ACCESS', 'passages', { messageNo: randomUUID(), items: [{ recordNo: randomUUID(), passedAt: iso(Date.now()), ...p }] })
   const recognition = (r) => publish('GW-SECURITY', 'recognitions', { messageNo: randomUUID(), items: [{ recordNo: randomUUID(), capturedAt: iso(Date.now()), ...r }] })
 
+  /** 摄像机认出一个人或一辆车，都是正常结果 */
+  async function see() {
+    const cams = points.filter((p) => p.code === 'video_online' && !silent.has(p.point_code))
+    const cam = cams[Math.floor(Math.random() * cams.length)]
+    if (cam) await recognition({ cameraChannelNo: cam.point_code, algorithmCode: 'ABNORMAL', resultCode: Math.random() < 0.8 ? 'PERSON' : 'VEHICLE', confidencePct: 85 + Math.floor(Math.random() * 14) })
+  }
+
   /** 补发过去的数据：供配电和电表每分钟一条，其他每半小时一条。攒成大包发，免得消息太多把队列挤满 */
   async function sendHistory(hours) {
     const end = Math.floor(Date.now() / MIN) * MIN
@@ -208,7 +215,10 @@ export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = '
     run()
     timers.push(setInterval(run, MIN))
   }, MIN - (Date.now() % MIN))
-  if (passages) timers.push(setInterval(() => pass().catch((e) => log('过闸出错：' + e.message)), 30_000))
+  if (passages) {
+    timers.push(setInterval(() => pass().catch((e) => log('过闸出错：' + e.message)), 30_000))
+    timers.push(setInterval(() => see().catch((e) => log('识别出错：' + e.message)), 30_000))
+  }
   if (history) await sendHistory(history)
   return control
 }
