@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { adoptStrategy } from '../../api/energy'
 import { newKeeper } from '../../api/request'
 import { toast } from '../../bus'
-import { Card, Confirm, Empty, ErrorBox, Loading, StatusTag } from '../../components/base'
+import { Card, Confirm, Empty, ErrorBox, Loading, StatusTag, usePolling } from '../../components/base'
 import Icon from '../../components/Icon'
 import { num } from '../../format'
 import { clock } from './charts'
@@ -15,6 +15,10 @@ export default function Strategy({ list, control, asking, setAsking }) {
   const keyFor = useRef(newKeeper()).current
   const items = list.data?.items || []
   const s = items.find((i) => i.id === picked) || items[0]
+  // 下发了还没回执的，隔 3 秒再看一眼
+  usePolling(async () => {
+    if (items.some((i) => i.actions.some((a) => a.status === 'SENT'))) await list.reload()
+  }, 3000)
   return (
     <Card title="削峰方案" className="en-strategy" bodyStyle={{ display: 'flex', flexDirection: 'column' }}
       right={items.length > 1 && (
@@ -60,7 +64,8 @@ export default function Strategy({ list, control, asking, setAsking }) {
             toast('已下发', 'success')
             list.reload()
           }}>
-          马上给 {asking.actions.length} 台设备下发指令：{asking.actions.map((a) => a.deviceName + a.action).join('，')}。
+          马上给 {asking.actions.length} 台设备下发指令：
+          <ul className="en-orders">{asking.actions.map((a) => <li key={a.deviceId}>{a.deviceName}：{a.action}</li>)}</ul>
         </Confirm>
       )}
     </Card>

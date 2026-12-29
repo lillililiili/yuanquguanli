@@ -153,6 +153,17 @@ class ChatApiTest extends ApiTestBase {
   }
 
   @Test
+  void 模型用了Markdown_不把记号给人看() throws Exception {
+    model();
+    pieces = new String[] {"#", "# 先处理\n1. *", "*周界", "入侵**，1#", "变压器\n- 看`现场`"};
+    Client c = boss();
+    List<Event> e = ask(c, null, "先处理什么？");
+    assertThat(text(e)).isEqualTo("先处理\n1. 周界入侵，1#变压器\n- 看现场");
+    String id = e.getFirst().data().get("sessionId").asString();
+    assertThat(c.call("GET", "/ai/chat/sessions/" + id, null).data().at("/messages/1/content").asString()).isEqualTo(text(e));
+  }
+
+  @Test
   void 只取提问人有权限看的数据_别人的对话看不到() throws Exception {
     model();
     Client g = new Client().login("guard", PASSWORD);

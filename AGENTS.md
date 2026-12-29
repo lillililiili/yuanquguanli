@@ -25,7 +25,7 @@
 | `deploy/` | 本地依赖服务的 Docker 配置 | PostgreSQL 5432，Redis 6379，对象存储 9000，EMQX 1883（控制台 18083），ZLMediaKit 8088 |
 
 - **命令**
-  - 先起依赖服务：`docker compose -f deploy/compose.yml up -d`
+  - 先起依赖服务：`docker compose -f deploy/compose.yml up -d --wait`
   - 后端（在 `server/` 下，要 JDK 21）：启动 `./mvnw spring-boot:run`，测试加打包 `./mvnw verify`
   - 前端：`npm ci`，启动 `npm run dev`，测试 `npm test`，打包 `npm run build`
   - 真浏览器测试 `npm run e2e`，提交前检查 `npm run check`（要 Python 3.9）

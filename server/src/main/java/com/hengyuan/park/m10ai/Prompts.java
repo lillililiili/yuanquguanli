@@ -21,6 +21,8 @@ class Prompts {
   private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
   private static final String MARK = "【来源";
   private static final Pattern SOURCES = Pattern.compile("【来源[:：]?([\\d,，、 ]*)】?\\s*$");
+  /** 加粗、代码、标题的记号。没收完时，最后的 * 和单独成行的 # 可能是半个记号，也先去掉。 */
+  private static final Pattern MARKDOWN = Pattern.compile("\\*\\*|`|\\*\\z|^#{1,6}(?: +|\\z)", Pattern.MULTILINE);
   private final JsonMapper json;
 
   Prompts(JsonMapper json) {
@@ -78,7 +80,7 @@ class Prompts {
         %s""".formatted(json.writeValueAsString(event));
   }
 
-  /** 去掉思考过程和末尾的来源标记，剩下能给人看的。没收完时也能用。 */
+  /** 去掉思考过程、末尾的来源标记和 Markdown 记号，剩下能给人看的。没收完时也能用，后面的只会接着往下长。 */
   static String visible(String raw) {
     String s = raw.stripLeading();
     if (s.startsWith("<think>")) {
@@ -93,7 +95,7 @@ class Prompts {
       String tail = s.substring(mark);
       if (tail.startsWith(MARK) || MARK.startsWith(tail)) s = s.substring(0, mark);
     }
-    return s.stripTrailing();
+    return MARKDOWN.matcher(s).replaceAll("").stripTrailing();
   }
 
   /** 模型说用到了哪几条。没说或说错了，就算全部都用了。 */

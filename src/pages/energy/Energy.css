@@ -11,9 +11,11 @@
 .en-pick { width: auto; height: 30px; padding: 0 8px; }
 .en-plan-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .en-plan-head .muted { margin-left: 10px; font-size: 13px; }
-.en-measures { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
-.en-measure { display: flex; align-items: center; gap: 10px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 9px; background: #fff; font-size: 13.5px; }
-.en-detail { margin-top: 3px; font-size: 12.5px; color: var(--t2); }
+.en-measures { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+.en-measure { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 13.5px; }
+.en-measure > .grow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.en-detail { font-size: 12.5px; color: var(--t2); }
+.en-orders { margin: 8px 0 0; padding: 0; list-style: none; }
 .en-cut { white-space: nowrap; color: var(--sg-600); }
 .en-risk { color: var(--red); }
 .en-actions, .en-note { display: flex; align-items: center; justify-content: space-between; flex: none; gap: 8px; margin-top: 10px; }

@@ -1,7 +1,7 @@
 // 事件页几处共用的小东西
 import Icon from '../../components/Icon'
 import { StatusTag } from '../../components/base'
-import { dateTime } from '../../format'
+import { dateTime, num } from '../../format'
 
 export const CATEGORIES = [
   ['SECURITY', '安防'], ['FIRE', '消防'], ['ENERGY', '能源'], ['DEVICE', '设备'], ['ENVIRONMENT', '环境'], ['ACCESS', '通行'],
@@ -31,7 +31,13 @@ export function CategoryIcon({ code, size = 18, className = 'ico' }) {
 
 export const placeOf = (e) => [e.buildingName, e.floorName, e.roomName].filter(Boolean).join(' ')
 
-export const reading = (value, unit) => (value == null ? null : value + (unit || ''))
+const DIGITS = { kW: 1, kWh: 1, A: 1, kV: 2, Hz: 2 }
+/** 触发值和阈值。小数位照 CONTEXT.md 第 4 节，没规定的最多两位 */
+export function reading(value, unit) {
+  if (value == null) return null
+  const v = DIGITS[unit] ? num(value, DIGITS[unit]) : Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 })
+  return v + (/^[a-z]/i.test(unit) ? ' ' : '') + (unit || '')
+}
 
 export function LevelTag({ e }) {
   return <StatusTag code={e.level} text={e.levelText} />
