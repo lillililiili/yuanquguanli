@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Confirm, DetailModal, Empty, ErrorBox, Loading, StatusTag } from '../../components/base'
 import { deleteDevice, getDevice } from '../../api/asset'
 import { latest } from '../../api/iot'
-import { dateTime, text } from '../../format'
+import { dateTime, num, text } from '../../format'
 import { can, useSession } from '../../session'
 import { useLoad } from '../power/useLoad'
 import EditDevice from './EditDevice'
@@ -48,7 +48,9 @@ export default function DeviceDetail({ id, onClose, onChanged, onDeleted }) {
     ['资产编号', d.assetNo], ['点位编号', d.pointCode], ['类型', d.categoryText], ['子系统', d.subsystemName], ['位置', place(d)],
     ['型号', d.model], ['厂家', d.manufacturer], ['出厂编号', d.serialNo], ['投运日期', d.commissionedOn],
     ['最近维保', d.lastMaintainedAt && dateTime(d.lastMaintainedAt).slice(0, 10)], ['重点设备', d.isKey ? '是' : '否'],
-    ['远程控制', d.controllable ? '可以' : '不可以'], ...Object.entries(d.ratedParams || {}).map(([k, v]) => [k, String(v)]),
+    ['远程控制', d.controllable ? '可以' : '不可以'],
+    ['健康度', d.healthScore == null ? null : `${num(d.healthScore)} 分，${dateTime(d.healthScoredAt).slice(5, 16)}`],
+    ...(d.healthNote ? [['模型诊断', d.healthNote]] : []), ...Object.entries(d.ratedParams || {}).map(([k, v]) => [k, String(v)]),
   ]
   return (
     <DetailModal title={d.name} icon="Box" onClose={onClose}>

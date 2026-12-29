@@ -118,7 +118,7 @@ function OneDevice({ device, siblings, onPick }) {
   )
 }
 
-/** 要处理的：读数偏离和没归档的事件 */
+/** 要处理的：读数偏离、模型诊断和没归档的事件 */
 function Todo({ device, status, points, loaded }) {
   const { permissions } = useSession()
   const seeEvents = can(permissions, 'event:view')
@@ -148,12 +148,17 @@ function Todo({ device, status, points, loaded }) {
             </div>
           )
         })}
+        {device.healthNote && (
+          <div className="dv-warn">
+            <Icon name="CircleAlert" size={17} /><span><b>模型诊断</b> {device.healthNote}，{dateTime(device.healthScoredAt).slice(5, 16)}</span>
+          </div>
+        )}
         {events.error ? <ErrorBox error={events.error} onRetry={events.reload} /> : list.map((e) => (
           <button key={e.id} className="dv-event" onClick={() => go('#/events/pending/' + e.id)}>
             <StatusTag code={e.status} text={e.statusText} /><span>{e.title}</span><Icon name="ChevronRight" size={14} />
           </button>
         ))}
-        {loaded && live(status) && !off.length && events.data && !list.length && <Empty icon="CircleCheck" text="读数正常，没有待处理的事" />}
+        {loaded && live(status) && !off.length && !device.healthNote && events.data && !list.length && <Empty icon="CircleCheck" text="读数正常，没有待处理的事" />}
       </Loading>
       {can(permissions, 'event:dispatch') && (
         <button className="btn pri" onClick={add}><Icon name="ClipboardPlus" size={15} />新建维保工单</button>

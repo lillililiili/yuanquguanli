@@ -645,6 +645,33 @@ class IotTest extends ApiTestBase {
     assertThat(db.queryForObject("SELECT status FROM peak_strategies WHERE source_no = 'S1'", String.class)).isNotEqualTo("SUGGESTED");
   }
 
+  @Test
+  void 诊断结果写到设备上_晚到的旧结果不盖新的_坏的不收() throws Exception {
+    db.update("UPDATE devices SET is_key = true WHERE id = ?", ac);
+    Map<String, Object> bad = Map.of("pointCode", "IT-AC-1", "healthScore", 62.46, "conclusion", "风机电流偏大，检查皮带", "diagnosedAt", now().toString());
+    publish("GW-T1", "diagnoses", Map.of("messageNo", key(), "items", List.of(
+        with(bad, "pointCode", "没有这台"), with(bad, "pointCode", null), with(bad, "healthScore", 100.1), with(bad, "healthScore", -1),
+        with(bad, "healthScore", "好"), with(bad, "healthScore", null), with(bad, "conclusion", "长".repeat(201)),
+        with(bad, "diagnosedAt", now().plusHours(1).toString()), with(bad, "diagnosedAt", null),
+        with(bad, "diagnosedAt", now().minusMinutes(5).toString()),
+        with(with(bad, "diagnosedAt", now().minusHours(1).toString()), "healthScore", 99), with(bad, "pointCode", "IT-PCS-1"))));
+    // 同一条消息按顺序处理，最后一条存好了，前面的也都处理过了
+    await(() -> db.queryForObject("SELECT health_score IS NOT NULL FROM devices WHERE id = ?", Boolean.class, pcs));
+
+    Client c = boss();
+    JsonNode d = c.call("GET", "/devices/" + ac, null).data();
+    assertThat(d.get("healthScore").decimalValue()).isEqualByComparingTo("62.5");
+    assertThat(d.get("healthNote").asString()).isEqualTo("风机电流偏大，检查皮带");
+    assertThat(OffsetDateTime.parse(d.get("healthScoredAt").asString())).isBefore(OffsetDateTime.now().minusMinutes(4));
+    JsonNode key = c.call("GET", "/devices/key", null).data().valueStream().filter(k -> k.get("id").asLong() == ac).findFirst().orElseThrow();
+    assertThat(key.get("healthNote").asString()).isEqualTo("风机电流偏大，检查皮带");
+
+    // 修好了，新结果不带话，旧的话要清掉
+    publish("GW-T1", "diagnoses", Map.of("items", List.of(with(with(bad, "conclusion", null), "healthScore", 95))));
+    await(() -> db.queryForObject("SELECT health_score FROM devices WHERE id = ?", BigDecimal.class, ac).intValue() == 95);
+    assertThat(c.call("GET", "/devices/" + ac, null).data().get("healthNote").isNull()).isTrue();
+  }
+
   // ———— 网关 ————
 
   @Test
@@ -658,7 +685,7 @@ class IotTest extends ApiTestBase {
 
     JsonNode ok = login("GW-NEW", secret);
     assertThat(ok.get("result").asString()).isEqualTo("allow");
-    assertThat(ok.toString()).contains("park/GW-NEW/readings").contains("park/GW-NEW/forecasts").contains("park/GW-NEW/strategies").contains("\"deny\"").doesNotContain("GW-T1");
+    assertThat(ok.toString()).contains("park/GW-NEW/readings").contains("park/GW-NEW/forecasts").contains("park/GW-NEW/strategies").contains("park/GW-NEW/diagnoses").contains("\"deny\"").doesNotContain("GW-T1");
     assertThat(login("GW-NEW", "猜的").get("result").asString()).isEqualTo("deny");
     assertThat(login("park-server", "server-pass").toString()).contains("park/#");
     assertThat(login("park-server", "x").get("result").asString()).isEqualTo("deny");

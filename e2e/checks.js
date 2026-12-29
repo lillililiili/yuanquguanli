@@ -30,7 +30,7 @@ export async function checkPage(page) {
     const out = []
     const over = document.documentElement.scrollWidth - innerWidth
     if (over > 4) out.push(`横向超出 ${over}px`)
-    for (const w of ['undefined', 'NaN', '[object Object]', 'null', ...banned]) if (text.includes(w)) out.push('出现 ' + w)
+    for (const w of ['undefined', 'NaN', '[object Object]', 'null', 'false', ...banned]) if (text.includes(w)) out.push('出现 ' + w)
     if (/\d{4}-\d\d-\d\dT\d\d:/.test(text)) out.push('出现没转换的时间')
     for (const img of document.images) if (img.complete && !img.naturalWidth) out.push('裂图 ' + img.src)
     const seen = new Set()

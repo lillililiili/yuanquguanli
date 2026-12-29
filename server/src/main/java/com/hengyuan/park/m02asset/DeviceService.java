@@ -7,6 +7,7 @@ import com.hengyuan.park.common.api.PageQuery;
 import com.hengyuan.park.common.api.PageResult;
 import com.hengyuan.park.common.auth.Auth;
 import com.hengyuan.park.common.contract.AssetDirectory;
+import com.hengyuan.park.common.contract.DeviceDiagnosed;
 import com.hengyuan.park.common.log.LogTarget;
 import com.hengyuan.park.m02asset.AssetCodes.DeviceCategory;
 import com.hengyuan.park.m02asset.AssetCodes.DisplayStatus;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.springframework.context.event.EventListener;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,7 +45,8 @@ class DeviceService {
   record DeviceDetail(Long id, String assetNo, String pointCode, String name, DeviceCategory category, String model,
       String manufacturer, String serialNo, String subsystemCode, String subsystemName, Long buildingId, String buildingName,
       Long floorId, String floorName, Long roomId, String roomName, Boolean isKey, Boolean controllable,
-      DisplayStatus displayStatus, BigDecimal healthScore, LocalDate commissionedOn, OffsetDateTime lastMaintainedAt,
+      DisplayStatus displayStatus, BigDecimal healthScore, String healthNote, OffsetDateTime healthScoredAt,
+      LocalDate commissionedOn, OffsetDateTime lastMaintainedAt,
       JsonNode ratedParams, List<Point> points) {}
 
   private final DeviceMapper mapper;
@@ -75,9 +78,15 @@ class DeviceService {
     String params = mapper.ratedParams(id);
     return new DeviceDetail(r.id(), r.assetNo(), r.pointCode(), r.name(), r.category(), r.model(), d.manufacturer, d.serialNo,
         r.subsystemCode(), r.subsystemName(), r.buildingId(), r.buildingName(), r.floorId(), r.floorName(), r.roomId(),
-        r.roomName(), r.isKey(), r.controllable(), r.displayStatus(), r.healthScore(), r.commissionedOn(),
-        r.lastMaintainedAt(), params == null ? null : json.readTree(params),
+        r.roomName(), r.isKey(), r.controllable(), r.displayStatus(), r.healthScore(), d.healthNote, d.healthScoredAt,
+        r.commissionedOn(), r.lastMaintainedAt(), params == null ? null : json.readTree(params),
         mapper.points(id).stream().map(p -> new Point(p.id(), p.code(), p.name(), p.unit(), p.normalMin(), p.normalMax())).toList());
+  }
+
+  /** 诊断模型报来的健康度。 */
+  @EventListener
+  public void diagnosed(DeviceDiagnosed d) {
+    mapper.setHealth(d);
   }
 
   @Transactional

@@ -2,9 +2,11 @@ package com.hengyuan.park.m03iot;
 
 import static com.hengyuan.park.m03iot.ThirdPartyRecords.must;
 import static com.hengyuan.park.m03iot.ThirdPartyRecords.oneOf;
+import static com.hengyuan.park.m03iot.ThirdPartyRecords.text;
 import static com.hengyuan.park.m03iot.ThirdPartyRecords.time;
 import static com.hengyuan.park.m03iot.ThirdPartyRecords.zoned;
 
+import com.hengyuan.park.common.contract.DeviceDiagnosed;
 import com.hengyuan.park.common.contract.ForecastReceived;
 import com.hengyuan.park.common.contract.StrategySuggested;
 import com.hengyuan.park.m03iot.Codes.CommandType;
@@ -22,12 +24,13 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 算法服务报来的预测和削峰方案。这里只检查，不存；存的事归 M06、M09。 */
+/** 算法服务报来的预测、削峰方案和设备诊断。这里只检查，不存；存的事归 M02、M06、M09。 */
 @Service
 class ModelResults {
   static final int MAX_POINTS = 1500;
   private static final int MAX_ACTIONS = 100;
   private static final BigDecimal MAX_VALUE = new BigDecimal(1_000_000);
+  private static final BigDecimal FULL_SCORE = new BigDecimal(100);
   private final ThirdPartyRecords records;
   private final IotMapper mapper;
   private final JsonMapper json;
@@ -96,6 +99,16 @@ class ModelResults {
     if (!type.categories.contains(d.category())) return "不支持“" + type.text() + "”";
     if (!d.controllable()) return "没有开通远程控制";
     return type.check(params);
+  }
+
+  void diagnoses(String gateway, JsonNode items) {
+    records.each(gateway, "设备诊断", "pointCode", items, i -> {
+      Target d = mapper.targetByPoint(must(i, "pointCode", 40));
+      if (d == null) throw new IllegalArgumentException("设备没找到");
+      BigDecimal score = number(i, "healthScore");
+      if (score == null || score.compareTo(FULL_SCORE) > 0) throw new IllegalArgumentException("healthScore 要在 0 到 100 之间");
+      return new DeviceDiagnosed(d.id(), score, text(i, "conclusion"), time(i, "diagnosedAt"));
+    });
   }
 
   /** 没写返回 null。 */
