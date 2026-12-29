@@ -29,6 +29,7 @@
 .ev-head .steps { margin-top: 10px; }
 .ev-head-icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; }
 .ev-facts { flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 13px; }
+.ev-facts a { color: var(--sg-600); }
 .ev-facts span { display: inline-flex; align-items: center; gap: 4px; }
 .ev-work { display: grid; grid-template-columns: minmax(0, 1.38fr) minmax(320px, 1fr); gap: 14px; font-size: 14.5px; }
 .ev-insights, .ev-links, .ev-action { padding: clamp(13px, 1.1vw, 20px); }
