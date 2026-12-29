@@ -27,17 +27,19 @@ class SessionService implements SessionStore {
   private final RoleMapper roles;
   private final UserSessionMapper sessions;
   private final ParkProperties props;
+  private final SettingsService settings;
   private final ApplicationEventPublisher events;
   private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(12);
   /** 账号不存在时也比对一次，免得从响应快慢看出账号在不在。 */
   private final String dummyHash = encoder.encode(Tokens.random(16));
 
   SessionService(UserMapper users, RoleMapper roles, UserSessionMapper sessions, ParkProperties props,
-      ApplicationEventPublisher events) {
+      SettingsService settings, ApplicationEventPublisher events) {
     this.users = users;
     this.roles = roles;
     this.sessions = sessions;
     this.props = props;
+    this.settings = settings;
     this.events = events;
   }
 
@@ -72,7 +74,7 @@ class SessionService implements SessionStore {
     users.updateById(ok);
 
     String token = Tokens.random(32);
-    Duration ttl = remember ? props.rememberTtl() : props.sessionTtl();
+    Duration ttl = remember ? props.rememberTtl() : settings.sessionTtl();
     UserSession s = new UserSession();
     s.userId = u.id;
     s.tokenHash = Tokens.sha256(token);

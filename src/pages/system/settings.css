@@ -1,0 +1,7 @@
+.settings-form { max-width: 720px; }
+.settings-form .form-field { max-width: 360px; }
+.settings-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 52px; padding: 8px 0; border-top: 1px dashed var(--line); font-size: 13px; }
+.settings-line > span:first-child { width: 96px; color: var(--t2); }
+.settings-line .tag { font-size: 12.5px; line-height: 22px; }
+.settings-line .tag button { padding: 0 2px; border: 0; background: none; color: inherit; font-size: 14px; line-height: 1; cursor: pointer; }
+.settings-line .inp { width: 170px; height: 34px; }
