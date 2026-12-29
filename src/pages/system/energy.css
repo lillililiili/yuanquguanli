@@ -1,0 +1,8 @@
+.ep-page { height: 100%; min-height: 700px; grid-template-rows: 210px minmax(0, 1fr); }
+.ep-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; min-height: 0; }
+.ep-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 2px; border-bottom: 1px solid var(--line2); font-size: 13px; }
+.ep-row span { color: var(--t2); }
+.ep-row em { margin-left: 10px; font-style: normal; color: var(--t3); }
+.ep-row b { white-space: nowrap; }
+.ep-form { display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; }
+.ep-hint { margin: 0 0 12px; font-size: 12.5px; }
