@@ -3,7 +3,7 @@ import './Energy.css'
 import { carbonDaily, energyByCategory, energyFlow, energyHourly, energyLoadCurve, energySummary, listStrategies } from '../../api/energy'
 import { powerSummary } from '../../api/power'
 import { can, useSession } from '../../session'
-import { dateTime, num } from '../../format'
+import { change, dateTime, num } from '../../format'
 import { Bar, Card, Empty, ErrorBox, Loading, usePolling } from '../../components/base'
 import Chart from '../../components/Chart'
 import KpiCard from '../power/KpiCard'
@@ -61,7 +61,7 @@ export default function Energy() {
   )
 }
 
-const Change = ({ value }) => <>较昨日同期 {value > 0 ? '↑' : value < 0 ? '↓' : ''} <b className="num">{num(Math.abs(value), 1)}%</b></>
+const Change = ({ value }) => <>较昨日同期 <b className="num">{change(value)}</b></>
 
 function LoadCard({ curve, onHandle }) {
   const { data, error, reload } = curve

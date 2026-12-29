@@ -34,7 +34,7 @@ export default function Analysis({ e, act }) {
       )}
       <Snapshots items={e.snapshots} />
       {editing ? <AnalysisForm e={e} act={act} onClose={a ? () => setEditing(false) : null} />
-        : a ? <Result a={a} /> : <Empty text="还没有研判" />}
+        : a ? <Result a={a} /> : <Empty text="没有研判" />}
     </div>
   )
 }
