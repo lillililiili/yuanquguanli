@@ -3,6 +3,16 @@ import { expect } from '@playwright/test'
 // 每个页面用例都要过的检查，取自实战包的 check_ui_smoke.mjs
 const BANNED = ['纳入', '依据', '分母为', '综上所述', '口径', '旨在', '赋能', '抓手', '围绕', '予以', '闭环']
 
+/** 故意造成的接口失败，传给 watch 的 allow。例 api(422) */
+export const api = (code) => new RegExp(`status of ${code}`)
+
+/** 在登录页登录。开发账号见 server/src/main/resources/db/devdata/R__m01_users.sql，密码是 DEV_PASSWORD */
+export async function login(page, username, password) {
+  await page.getByLabel('账号', { exact: true }).fill(username)
+  await page.locator('input[name=password]').fill(password)
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+}
+
 /** 开始记录报错。allow 是这个用例故意造成的失败，写正则 */
 export function watch(page, allow = []) {
   const errors = []

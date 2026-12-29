@@ -14,3 +14,7 @@
 .menu-button { width: 100%; border: 0; background: none; color: inherit; text-align: left; }
 /* 大屏按钮样式原来写在 Screen.css，那个文件只随假页面加载，这里补上 */
 .hdr .open-park-screen { border: 1px solid #8bffed90; color: #f0fffd; background: #073f4226; display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1; white-space: nowrap; padding: 7px 9px; border-radius: 5px; }
+/* 带页签的页面：页签栏在上，内容占满剩下的高度 */
+.tab-page { display: flex; flex-direction: column; height: 100%; gap: 10px; }
+.tab-page > .seg { align-self: flex-start; flex: none; }
+.tab-page > .page { flex: 1; min-height: 0; }

@@ -1,11 +1,14 @@
 // 部门。也是样板页：别的列表页照着它写。
+// 文件放在 pages/<页面>/ 下，名字以 .tab.jsx 结尾，就会自动出现在页面上，不用改公共文件。
 import { useEffect, useRef, useState } from 'react'
-import { departmentOptions, deleteDepartment, exportDepartments, listDepartments, saveDepartment } from '../api/system'
-import { newKeeper } from '../api/request'
-import { toast } from '../bus'
-import { can, useSession } from '../session'
-import { dateTime } from '../format'
-import { Card, Confirm, DataTable, ErrorBox, Field, FilterBar, KeywordBox, Modal, useList, useSubmit } from '../components/base'
+import { departmentOptions, deleteDepartment, exportDepartments, listDepartments, saveDepartment } from '../../api/system'
+import { newKeeper } from '../../api/request'
+import { toast } from '../../bus'
+import { can, useSession } from '../../session'
+import { dateTime } from '../../format'
+import { Card, Confirm, DataTable, ErrorBox, Field, FilterBar, KeywordBox, Modal, useList, useSubmit } from '../../components/base'
+
+export const meta = { page: 'system', tab: 'departments', name: '部门', order: 20, need: 'system:manage' }
 
 export default function Departments() {
   const { permissions } = useSession()

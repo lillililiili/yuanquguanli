@@ -1,17 +1,15 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import Icon from './components/Icon'
-import { Confirm, Empty, ErrorBox, NoPermission } from './components/base'
+import { Confirm, Empty, ErrorBox, NoPermission, Seg } from './components/base'
 import ChangePassword from './components/ChangePassword'
 import Login from './pages/Login'
-import Departments from './pages/Departments'
-import { NAV, OTHER, findPage, openPages } from './nav'
+import { HEADER_TOOLS, TABS } from './pages/registry'
+import { NAV, OTHER, findPage, openPages, openTabs, pickTab } from './nav'
 import { can, logout, restore, useSession } from './session'
 import { go, ui } from './bus'
 import { dateTime } from './format'
 
 const DEV = import.meta.env.DEV
-// 接好后端的页面
-const PAGES = { departments: Departments }
 // 假页面只在本机开发时加载；正式打包时这一行变成 null，假数据不会进包
 const FakePage = DEV ? lazy(() => import('./fakePages')) : null
 
@@ -68,7 +66,7 @@ function Header({ page, user, permissions, onPassword, onLogout }) {
     <div className="hdr">
       <Logo />
       <nav className="nav">
-        {openPages(NAV, permissions, DEV).map((p) => (
+        {openPages(NAV, TABS, permissions, DEV).map((p) => (
           <a key={p.key} href={'#/' + p.key} className={page === p.key ? 'on' : ''}>{p.name}</a>
         ))}
       </nav>
@@ -84,9 +82,10 @@ function Header({ page, user, permissions, onPassword, onLogout }) {
             </button>
           </>
         )}
+        {HEADER_TOOLS.filter((t) => can(permissions, t.need)).map((t, i) => <t.Component key={i} />)}
         <Clock />
         {can(permissions, 'system:manage') && (
-          <button className="hbtn" onClick={() => go('#/departments')} title="系统管理">
+          <button className="hbtn" onClick={() => go('#/system')} title="系统管理">
             <Icon name="Settings" size={18} />
           </button>
         )}
@@ -146,32 +145,45 @@ function Toasts() {
 }
 
 function Main({ page, params, permissions }) {
-  const p = findPage(page)
-  if (!p || !(p.ready || DEV)) return <Empty text="没有这个页面" />
-  if (!can(permissions, p.need)) return <NoPermission />
-  if (p.ready) {
-    const Page = PAGES[page]
-    return <Page params={params} />
+  // 本机开发时，old- 开头的地址看原来的假页面，例 #/old-ops
+  const old = DEV && page.startsWith('old-')
+  const key = old ? page.slice(4) : page
+  const p = findPage(key)
+  const done = TABS.some((t) => t.page === key)
+  if (!p || !(done || DEV)) return <Empty text="没有这个页面" />
+  if (done && !old) {
+    const tabs = openTabs(TABS, key, permissions)
+    if (!tabs.length) return <NoPermission />
+    const { tab, params: rest } = pickTab(tabs, params)
+    return (
+      <div className="tab-page">
+        {tabs.length > 1 && (
+          <Seg items={tabs.map((t) => [t.tab, t.name])} value={tab.tab} onChange={(t) => go(`#/${key}/${t}`)} />
+        )}
+        <tab.Component key={tab.tab} params={rest} />
+      </div>
+    )
   }
+  if (!can(permissions, p.need)) return <NoPermission />
   return (
     <Suspense fallback={<Empty text="加载中…" icon="Loader" />}>
-      <FakePage page={page} params={params} />
+      <FakePage page={key} params={params} />
     </Suspense>
   )
 }
 
 function Workspace({ user, permissions }) {
   const route = useRoute()
-  const first = openPages([...NAV, ...OTHER], permissions, DEV)[0]
+  const first = openPages([...NAV, ...OTHER], TABS, permissions, DEV)[0]
   const page = route.page || first?.key
   const [dialog, setDialog] = useState(null)
   const mainRef = useRef(null)
   useEffect(() => {
     if (mainRef.current) mainRef.current.scrollTop = 0
   }, [page])
-  const fake = DEV && page && findPage(page) && !findPage(page).ready
+  const fake = DEV && page && (page.startsWith('old-') || (findPage(page) && !TABS.some((t) => t.page === page)))
   return (
-    <div className={'app route-' + page}>
+    <div className={'app route-' + page?.replace('old-', '')}>
       {page !== 'screen' && (
         <Header page={page} user={user} permissions={permissions}
           onPassword={() => setDialog('password')} onLogout={() => setDialog('logout')} />

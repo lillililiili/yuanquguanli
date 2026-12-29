@@ -15,6 +15,10 @@ export default defineConfig({
     timezoneId: 'Asia/Shanghai',
     viewport: { width: 1440, height: 900 },
   },
+  projects: [
+    { name: '首次登录', testMatch: '*.setup.js' },
+    { name: '页面', testMatch: '*.spec.js', dependencies: ['首次登录'] },
+  ],
   webServer: [
     {
       command: 'node e2e/backend.mjs',

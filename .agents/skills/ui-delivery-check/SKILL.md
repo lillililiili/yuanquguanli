@@ -7,7 +7,7 @@ description: 写或改页面、弹窗、筛选栏、图表、导出前读，交�
 
 ## 1. 先用现成的
 
-都在 `src/components/base.jsx`，样板是 `src/pages/Departments.jsx`。
+都在 `src/components/base.jsx`，样板是 `src/pages/system/departments.tab.jsx`。
 
 | 要做什么 | 用什么 |
 | :--- | :--- |
@@ -22,7 +22,7 @@ description: 写或改页面、弹窗、筛选栏、图表、导出前读，交�
 | 实时数据 | `subscribe` 收推送；只能定时取的用 `usePolling`，切到后台自动停 |
 | 加载、空、报错、无权限 | `Loading`、`Empty`、`ErrorBox`、`NoPermission` |
 
-正式页面不许引用 `src/store.js`、`src/data/`、`components/common.jsx`。假页面里能留用的组件，搬进 `base.jsx` 或本模块再用。
+正式页面不许引用 `src/store.js`、`src/data/`、`components/common.jsx`。假页面里能留用的组件，复制到自己的页面目录，去掉假数据再用。
 
 ## 2. 文案
 

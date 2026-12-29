@@ -3,159 +3,33 @@ package com.hengyuan.park;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.hengyuan.park.common.ws.PushHub;
+import com.hengyuan.park.common.contract.AssetDirectory;
+import com.hengyuan.park.common.contract.DeviceControl;
+import com.hengyuan.park.common.contract.UserDirectory;
 import com.hengyuan.park.m04event.WrongModuleMapper;
 import java.io.ByteArrayInputStream;
-import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.net.http.WebSocket;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.dhatim.fastexcel.reader.ReadableWorkbook;
 import org.dhatim.fastexcel.reader.Row;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.lifecycle.Startables;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.MountableFile;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
-/** 起真的数据库、Redis、对象存储，从 HTTP 口子进去测。 */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class ApiTest {
-  static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:17");
-  static final GenericContainer<?> REDIS = new GenericContainer<>("redis:8-alpine").withExposedPorts(6379);
-  static final GenericContainer<?> S3 = new GenericContainer<>("chrislusf/seaweedfs:4.59").withExposedPorts(9000)
-      .withCopyFileToContainer(MountableFile.forHostPath("../deploy/s3.json"), "/etc/seaweedfs/s3.json")
-      .withCommand("server -dir=/data -s3 -s3.port=9000 -s3.config=/etc/seaweedfs/s3.json -ip.bind=0.0.0.0")
-      .waitingFor(Wait.forListeningPort());
-
-  static {
-    Startables.deepStart(PG, REDIS, S3).join();
-  }
-
-  @DynamicPropertySource
-  static void props(DynamicPropertyRegistry r) {
-    r.add("spring.datasource.url", PG::getJdbcUrl);
-    r.add("spring.datasource.username", PG::getUsername);
-    r.add("spring.datasource.password", PG::getPassword);
-    r.add("spring.data.redis.url", () -> "redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379));
-    r.add("park.storage.endpoint", () -> "http://" + S3.getHost() + ":" + S3.getMappedPort(9000));
-    r.add("park.storage.access-key", () -> "park_local");
-    r.add("park.storage.secret-key", () -> "park_local_secret");
-    r.add("park.admin-password", () -> "First-admin-2026");
-    r.add("park.cookie-secure", () -> "false");
-  }
-
-  static final String PASSWORD = "Test-pass-2026";
-  static final String HASH = new BCryptPasswordEncoder(4).encode(PASSWORD);
-  static final JsonMapper JSON = JsonMapper.builder().build();
-  static final HttpClient HTTP = HttpClient.newHttpClient();
-
-  @LocalServerPort int port;
-  @Autowired JdbcTemplate db;
-  @Autowired PushHub push;
+/** 公共底座和 M01。 */
+class ApiTest extends ApiTestBase {
   @Autowired WrongModuleMapper wrong;
+  @Autowired UserDirectory userDirectory;
+  @Autowired AssetDirectory assets;
+  @Autowired DeviceControl devices;
 
-  /** 一个登录着的人。 */
-  class Client {
-    String cookie;
-    String csrf;
-
-    HttpResponse<byte[]> raw(String method, String path, Object body, String... headers) throws Exception {
-      HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1" + path));
-      if (cookie != null) b.header("Cookie", cookie);
-      if (csrf != null) b.header("X-CSRF-Token", csrf);
-      for (int i = 0; i < headers.length; i += 2) b.header(headers[i], headers[i + 1]);
-      if (body instanceof byte[] bytes) b.method(method, HttpRequest.BodyPublishers.ofByteArray(bytes));
-      else if (body != null) {
-        b.header("Content-Type", "application/json").method(method, HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
-      } else b.method(method, HttpRequest.BodyPublishers.noBody());
-      return HTTP.send(b.build(), HttpResponse.BodyHandlers.ofByteArray());
-    }
-
-    Reply call(String method, String path, Object body, String... headers) throws Exception {
-      HttpResponse<byte[]> r = raw(method, path, body, headers);
-      return new Reply(r.statusCode(), JSON.readTree(r.body()), r);
-    }
-
-    Reply create(Object body, String key) throws Exception {
-      return call("POST", "/departments", body, "Idempotency-Key", key);
-    }
-
-    Client login(String username, String password) throws Exception {
-      Reply r = call("POST", "/auth/login", Map.of("username", username, "password", password));
-      assertThat(r.code()).as(r.toString()).isZero();
-      String set = r.raw().headers().firstValue("Set-Cookie").orElseThrow();
-      assertThat(set).contains("HttpOnly").contains("SameSite=Lax");
-      cookie = set.split(";")[0];
-      csrf = r.data().get("csrfToken").asString();
-      return this;
-    }
-  }
-
-  record Reply(int http, JsonNode json, HttpResponse<byte[]> raw) {
-    int code() {
-      return json.get("code").asInt();
-    }
-
-    String message() {
-      return json.get("message").asString();
-    }
-
-    JsonNode data() {
-      return json.get("data");
-    }
-
-    @Override
-    public String toString() {
-      return http + " " + json;
-    }
-  }
-
-  @BeforeEach
-  void users() {
-    // 只清测试自己建的
-    db.update("DELETE FROM operation_logs");
-    db.update("DELETE FROM user_sessions");
-    db.update("DELETE FROM users WHERE username <> 'admin'");
-    db.update("DELETE FROM departments");
-    addUser("boss", "SUPER_ADMIN");
-    addUser("viewer", "VIEWER");
-    addUser("guard", "SECURITY_GUARD");
-  }
-
-  void addUser(String name, String role) {
-    db.update("INSERT INTO users (username, password_hash, real_name, role_id, must_change_password) "
-        + "SELECT ?, ?, ?, id, false FROM roles WHERE code = ?", name, HASH, "测试" + name, role);
-  }
-
-  Client boss() throws Exception {
-    return new Client().login("boss", PASSWORD);
-  }
-
-  static String key() {
-    return UUID.randomUUID().toString();
+  static Reply create(Client c, Object body, String key) throws Exception {
+    return c.call("POST", "/departments", body, "Idempotency-Key", key);
   }
 
   // ———— 登录 ————
@@ -229,7 +103,7 @@ class ApiTest {
     Client v = new Client().login("viewer", PASSWORD);
     assertThat(v.call("GET", "/departments", null).code()).isEqualTo(40301);
     assertThat(v.call("GET", "/departments/export", null).code()).isEqualTo(40301);
-    assertThat(v.create(Map.of("name", "偷建的"), key()).code()).isEqualTo(40301);
+    assertThat(create(v, Map.of("name", "偷建的"), key()).code()).isEqualTo(40301);
     assertThat(v.call("GET", "/departments/options", null).code()).isZero();
     db.update("UPDATE users SET role_id = (SELECT id FROM roles WHERE code = 'SUPER_ADMIN') WHERE username = 'viewer'");
     assertThat(v.call("GET", "/departments", null).code()).isZero();
@@ -239,7 +113,7 @@ class ApiTest {
   void 别的网站替用户提交会被拦() throws Exception {
     Client c = boss();
     c.csrf = null;
-    assertThat(c.create(Map.of("name", "x"), key()).code()).isEqualTo(40301);
+    assertThat(create(c, Map.of("name", "x"), key()).code()).isEqualTo(40301);
     assertThat(db.queryForObject("SELECT count(*) FROM departments", Integer.class)).isZero();
   }
 
@@ -248,17 +122,17 @@ class ApiTest {
   @Test
   void 新增后能查到_改名_删除后同名可以再建() throws Exception {
     Client c = boss();
-    JsonNode top = c.create(Map.of("name", " 运维中心 ", "sortNo", 1), key()).data();
+    JsonNode top = create(c, Map.of("name", " 运维中心 ", "sortNo", 1), key()).data();
     assertThat(top.get("name").asString()).isEqualTo("运维中心");
     assertThat(top.get("id").isString()).isTrue();
     String id = top.get("id").asString();
 
-    Reply dup = c.create(Map.of("name", "运维中心"), key());
+    Reply dup = create(c, Map.of("name", "运维中心"), key());
     assertThat(dup.code()).isEqualTo(40903);
     assertThat(dup.data().at("/fieldErrors/name").asString()).contains("同名");
-    assertThat(c.create(Map.of("name", " "), key()).data().at("/fieldErrors/name").asString()).isEqualTo("请输入部门名称");
+    assertThat(create(c, Map.of("name", " "), key()).data().at("/fieldErrors/name").asString()).isEqualTo("请输入部门名称");
 
-    JsonNode child = c.create(Map.of("name", "一班", "parentId", id), key()).data();
+    JsonNode child = create(c, Map.of("name", "一班", "parentId", id), key()).data();
     assertThat(child.get("parentName").asString()).isEqualTo("运维中心");
     assertThat(c.call("PUT", "/departments/" + id, Map.of("name", "运维中心", "parentId", child.get("id").asString()))
         .message()).contains("不能放到自己或下级");
@@ -270,13 +144,13 @@ class ApiTest {
 
     assertThat(c.call("DELETE", "/departments/" + id, null).code()).isZero();
     assertThat(c.call("DELETE", "/departments/" + id, null).code()).isEqualTo(40401);
-    assertThat(c.create(Map.of("name", "运维中心"), key()).code()).isZero();
+    assertThat(create(c, Map.of("name", "运维中心"), key()).code()).isZero();
   }
 
   @Test
   void 部门有人不能删() throws Exception {
     Client c = boss();
-    String id = c.create(Map.of("name", "有人的"), key()).data().get("id").asString();
+    String id = create(c, Map.of("name", "有人的"), key()).data().get("id").asString();
     db.update("UPDATE users SET department_id = ? WHERE username = 'guard'", Long.valueOf(id));
     assertThat(c.call("DELETE", "/departments/" + id, null).message()).contains("还有人");
     assertThat(c.call("GET", "/departments", null).data().at("/items/0/userCount").asInt()).isEqualTo(1);
@@ -318,7 +192,7 @@ class ApiTest {
     String key = key();
     List<CompletableFuture<Reply>> all = java.util.stream.IntStream.range(0, 10).mapToObj(i -> CompletableFuture.supplyAsync(() -> {
       try {
-        return c.create(Map.of("name", "连点"), key);
+        return create(c, Map.of("name", "连点"), key);
       } catch (Exception e) {
         throw new IllegalStateException(e);
       }
@@ -326,10 +200,10 @@ class ApiTest {
     for (CompletableFuture<Reply> f : all) assertThat(f.join().code()).isIn(0, 40904);
     assertThat(db.queryForObject("SELECT count(*) FROM departments", Integer.class)).isEqualTo(1);
 
-    Reply again = c.create(Map.of("name", "连点"), key);
+    Reply again = create(c, Map.of("name", "连点"), key);
     assertThat(again.data().get("id").asString()).isEqualTo(
         db.queryForObject("SELECT id::text FROM departments", String.class));
-    assertThat(c.create(Map.of("name", "换了内容"), key).message()).contains("内容改过了");
+    assertThat(create(c, Map.of("name", "换了内容"), key).message()).contains("内容改过了");
     assertThat(c.call("POST", "/departments", Map.of("name", "没带编号")).code()).isEqualTo(40001);
   }
 
@@ -338,8 +212,8 @@ class ApiTest {
   @Test
   void 成功和失败的操作都有日志_不含密码() throws Exception {
     Client c = boss();
-    c.create(Map.of("name", "记一笔"), key());
-    new Client().login("viewer", PASSWORD).create(Map.of("name", "没权限"), key());
+    create(c, Map.of("name", "记一笔"), key());
+    create(new Client().login("viewer", PASSWORD), Map.of("name", "没权限"), key());
     new Client().call("POST", "/auth/login", Map.of("username", "boss", "password", "错的密码"));
     List<Map<String, Object>> logs = db.queryForList("SELECT * FROM operation_logs ORDER BY id");
     assertThat(logs).extracting(l -> l.get("action") + ":" + l.get("succeeded"))
@@ -386,34 +260,6 @@ class ApiTest {
 
   // ———— 推送 ————
 
-  class Socket implements WebSocket.Listener {
-    final BlockingQueue<String> got = new LinkedBlockingQueue<>();
-    final CompletableFuture<Integer> closed = new CompletableFuture<>();
-
-    WebSocket open(Client c, String topics) throws Exception {
-      WebSocket s = HTTP.newWebSocketBuilder().header("Cookie", c.cookie == null ? "a=b" : c.cookie)
-          .buildAsync(URI.create("ws://127.0.0.1:" + port + "/ws"), this).get(5, TimeUnit.SECONDS);
-      s.sendText("{\"topics\":" + topics + "}", true).join();
-      return s;
-    }
-
-    @Override
-    public CompletionStage<?> onText(WebSocket s, CharSequence d, boolean last) {
-      got.add(d.toString());
-      s.request(1);
-      return null;
-    }
-
-    @Override
-    public CompletionStage<?> onClose(WebSocket s, int code, String reason) {
-      closed.complete(code);
-      return null;
-    }
-
-    String next() throws InterruptedException {
-      return got.poll(3, TimeUnit.SECONDS);
-    }
-  }
 
   @Test
   void 推送按权限和数据范围发_退出后断开() throws Exception {
@@ -444,5 +290,30 @@ class ApiTest {
 
   static String enc(String s) {
     return URLEncoder.encode(s, StandardCharsets.UTF_8);
+  }
+
+  @Test
+  void 模块之间查人查设备() {
+    assertThat(userDirectory.withPermission("security:view")).extracting(UserDirectory.UserBrief::realName).contains("测试guard", "测试boss");
+    assertThat(userDirectory.withPermission("system:manage")).extracting(UserDirectory.UserBrief::realName).doesNotContain("测试guard");
+    assertThat(userDirectory.find(-1)).isNull();
+
+    long b = db.queryForObject("INSERT INTO buildings (code, name, floor_count) VALUES ('T9','测试楼',1) RETURNING id", Long.class);
+    long f = db.queryForObject("INSERT INTO floors (building_id, floor_no, name) VALUES (?, 1, '1F') RETURNING id", Long.class, b);
+    long d = db.queryForObject("INSERT INTO devices (asset_no, name, category, subsystem_id, building_id, floor_id) "
+        + "SELECT 'T9-ENV-001', '温度计', 'ENV', id, ?, ? FROM subsystems WHERE code = 'BA' RETURNING id", Long.class, b, f);
+    assertThat(assets.device(d).place().floorName()).isEqualTo("1F");
+    assertThat(assets.device(d).place().roomName()).isNull();
+    assertThat(assets.place(b, null, null).buildingName()).isEqualTo("测试楼");
+    assertThat(assets.place(b, f, 999L)).isNull();
+    db.update("DELETE FROM devices WHERE id = ?", d);
+    db.update("DELETE FROM floors WHERE id = ?", f);
+    db.update("DELETE FROM buildings WHERE id = ?", b);
+  }
+
+  @Test
+  void 没做好的模块有东西顶着_不会启动失败() {
+    assertThatThrownBy(() -> devices.send(new DeviceControl.Command(1, "ON", null, "测试", null, null, "k")))
+        .hasMessage("设备控制还没接好");
   }
 }

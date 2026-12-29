@@ -32,6 +32,11 @@ function follow(file) {
   }
 }
 follow(join('src', 'App.jsx'))
+for (const dir of readdirSync(join('src', 'pages'), { withFileTypes: true }).filter((d) => d.isDirectory())) {
+  for (const f of readdirSync(join('src', 'pages', dir.name))) {
+    if (/\.(tab|header)\.jsx$/.test(f)) follow(join('src', 'pages', dir.name, f))
+  }
+}
 for (const file of used) {
   run('check_copy_style.py', file)
   const p = file.replaceAll('\\', '/')
@@ -41,7 +46,7 @@ for (const file of used) {
   }
 }
 // “闭环”在 docs/02 里是引用要删的界面原词
-for (const doc of ['AGENTS.md', 'CONTEXT.md', 'README.md', ...readdirSync('docs').filter((f) => f.endsWith('.md')).map((f) => 'docs/' + f)]) {
+for (const doc of ['AGENTS.md', 'CONTEXT.md', 'README.md', ...readdirSync('docs', { recursive: true }).filter((f) => f.endsWith('.md')).map((f) => 'docs/' + f)]) {
   run('check_copy_style.py', doc, '--allow-word', '闭环')
 }
 console.log(failed ? '\n没通过，按上面列的改' : `通过：查了 ${used.size} 个正式前端文件和全部文档`)

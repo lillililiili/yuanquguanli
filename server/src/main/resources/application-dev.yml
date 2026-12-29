@@ -5,6 +5,8 @@ spring:
     username: park
     password: park_local
   data.redis.url: redis://127.0.0.1:6379
+  # devdata 是开发和测试用的假人员、楼栋、设备，正式环境不装
+  flyway.locations: classpath:db/migration,classpath:db/devdata
 server.address: 127.0.0.1
 park:
   cookie-secure: false

@@ -1,6 +1,6 @@
 # 恒源数智园区管控平台：协作规矩
 
-> 本文件每轮自动加载，体积不超过 8 KB。完成记录写到 `docs/WORKPACKAGE_HISTORY.md`，不写在这里。
+> 本文件每轮自动加载，体积不超过 8 KB。完成记录写到 `docs/history/`，不写在这里。
 
 ## 1. 项目概况与目录地图
 
@@ -17,8 +17,9 @@
 | :--- | :--- | :--- |
 | 根目录 `src/` | 前端，电脑端、大屏、手机工单共用 | 4173 |
 | `src/api/` | 前端调接口的唯一入口，按模块分文件 | — |
-| `src/components/base.jsx` | 公共组件，正式页面只用它；样板页 `src/pages/Departments.jsx` | — |
-| `src/fakePages.jsx`、`src/data/`、`src/store.js` | 还没接后端的假页面和假数据，接一页删一页，打包时不带 | — |
+| `src/components/base.jsx` | 公共组件，正式页面只用它；样板页 `src/pages/system/departments.tab.jsx` | — |
+| `src/pages/<页面>/*.tab.jsx` | 做好的页面，放进去自动出现 | — |
+| `src/fakePages.jsx`、`src/pages/*.jsx`、`src/data/`、`src/store.js` | 旧的假页面和假数据，打包时不带；做好后用 `#/old-ops` 这种地址对照，最后统一删 | — |
 | `server/` | 后端，样板是 `m01system/Department*` | 8080 |
 | `tools/device-simulator/`（M03 建） | 设备模拟器，只用于开发和测试 | 8090 |
 | `e2e/` | 真浏览器测试，自己起一套后端和数据库 | 8081、4174 |
@@ -29,12 +30,13 @@
   - 后端（在 `server/` 下，要 JDK 21）：启动 `./mvnw spring-boot:run`，测试加打包 `./mvnw verify`
   - 前端：`npm ci`，启动 `npm run dev`，测试 `npm test`，打包 `npm run build`
   - 真浏览器测试 `npm run e2e`，提交前检查 `npm run check`（要 Python 3.9）
-  - 第一次启动后端会建账号 `admin`，初始密码在根目录 `local-admin-password.txt`，这个文件不进仓库
+  - 第一次启动后端会建账号 `admin`，初始密码在根目录 `local-admin-password.txt`，这个文件不进仓库；其他开发账号见 `docs/05`
 - **核心文档**
   - 名词、角色、状态：`CONTEXT.md`
   - 已拍板和待确认：`docs/01_需求与待确认问题台账.md`
   - 真假分拣、表归属、接口字段：`docs/02_原型真假分拣与模块接口表归属.md`
   - 开发顺序和验收进度：`docs/03_页面开发与三级验收进度表.md`
+  - 谁做什么、哪些文件能改：`docs/05_分线开发计划.md`
   - 验收和发版清单：`docs/04_验收和发版清单.md`
   - UI 图：`docs/ui/`
 
@@ -99,4 +101,4 @@
 1. 测试、打包、`npm run check` 都通过，真浏览器走完正常、异常、刷新重开，控制台 0 报错。
 2. 在 `docs/03` 如实写过了哪一档：界面演示、真实后端、真机现场。模拟器通过不算真机。
 3. 规则没定的写进 `docs/01`，不自己编。
-4. 看过 `git diff` 没有越界，再到 `docs/WORKPACKAGE_HISTORY.md` 追加 5～8 行。
+4. 看过 `git diff` 没有越界，再写 `docs/history/<任务>.md`，5～8 行。

@@ -1,4 +1,4 @@
-// 还没接后端的页面，数据都是假的。只在本机开发时加载，正式打包不包含。接好一页删一行。
+// 还没接后端的页面，数据都是假的。只在本机开发时加载，正式打包不包含。页面做好后，这里的旧页面仍可用 #/old-页面名 打开对照，整页做完再删。
 import { useEffect, useState } from 'react'
 import { ui } from './bus'
 import { Empty } from './components/base'

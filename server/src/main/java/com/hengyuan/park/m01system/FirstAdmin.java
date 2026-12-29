@@ -31,7 +31,8 @@ class FirstAdmin implements ApplicationRunner {
 
   @Override
   public void run(ApplicationArguments args) throws IOException {
-    if (users.selectCount(null) > 0) return;
+    Long adminRole = roles.selectOne(Wrappers.<Role>query().eq("code", "SUPER_ADMIN")).id;
+    if (users.selectCount(Wrappers.<User>query().eq("role_id", adminRole)) > 0) return;
     String password = props.adminPassword();
     boolean given = password != null && !password.isBlank();
     if (!given) {
@@ -44,7 +45,7 @@ class FirstAdmin implements ApplicationRunner {
     u.username = "admin";
     u.realName = "系统管理员";
     u.passwordHash = sessions.hash(password);
-    u.roleId = roles.selectOne(Wrappers.<Role>query().eq("code", "SUPER_ADMIN")).id;
+    u.roleId = adminRole;
     u.status = "ENABLED";
     u.mustChangePassword = true;
     if (!given) {

@@ -3,7 +3,8 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { dateTime, num, shortId } from './format'
 import { can } from './session'
-import { NAV, OTHER, openPages } from './nav'
+import { NAV, OTHER, findPage, openPages, pickTab } from './nav'
+import { TABS } from './pages/registry'
 import { usePolling } from './components/base'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -22,10 +23,25 @@ describe('权限和导航', () => {
     expect(can(['a'], 'b')).toBe(false)
     expect(can([], null)).toBe(true)
   })
-  it('正式版只显示接好的页面，本机开发按权限显示', () => {
+  const tabs = [
+    { page: 'ops', tab: 'devices', need: 'ops:view' },
+    { page: 'ops', tab: 'orders', need: ['ops:view', 'event:dispatch'] },
+  ]
+  it('正式版只显示做好的页面，本机开发把没做好的也列出来', () => {
     const all = [...NAV, ...OTHER]
-    expect(openPages(all, all.map((p) => p.need), false).every((p) => p.ready)).toBe(true)
-    expect(openPages(NAV, ['power:view'], true).map((p) => p.name)).toEqual(['供配电'])
+    const names = (perms, dev) => openPages(all, tabs, perms, dev).map((p) => p.key)
+    expect(names(['ops:view', 'power:view'], false)).toEqual(['ops'])
+    expect(names(['power:view'], false)).toEqual([])
+    expect(names(['power:view'], true)).toEqual(['power', 'mobile'])
+  })
+  it('地址里认出页签和参数', () => {
+    expect(pickTab(tabs, ['orders', '12'])).toEqual({ tab: tabs[1], params: ['12'] })
+    expect(pickTab(tabs, ['12'])).toEqual({ tab: tabs[0], params: ['12'] })
+  })
+  it('自动登记的页签都写全了，也不重名', () => {
+    const keys = TABS.map((t) => t.page + '/' + t.tab)
+    expect(new Set(keys).size).toBe(keys.length)
+    for (const t of TABS) expect(findPage(t.page) && t.name && t.order && 'need' in t, t.page + '/' + t.tab).toBeTruthy()
   })
 })
 
