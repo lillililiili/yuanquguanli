@@ -10,6 +10,7 @@ const ADDRESS = 'P1-TR2.oil_temp_c'
 test('变压器超温，从告警走到归档', async ({ page, browser }) => {
   test.setTimeout(60_000)
   sql(`TRUNCATE work_order_logs, work_orders, notifications, event_linkages, event_timelines, event_analyses, alarm_signals, events, event_rules CASCADE;
+    UPDATE device_states SET open_alarm_count = 0, open_repair_count = 0; -- 前面的用例直接清表，设备上的计数要一起清
     INSERT INTO event_rules (name, category, level, condition, duration_seconds)
     VALUES ('变压器温度过高', 'ENERGY', 'URGENT', '{"pointCode":"oil_temp_c","operator":"GT","threshold":90,"unit":"℃","deviceCategory":"TRANSFORMER"}', 0)`)
   const status = () => sql(`SELECT display_status FROM v_device_state WHERE point_code = 'P1-TR2'`)

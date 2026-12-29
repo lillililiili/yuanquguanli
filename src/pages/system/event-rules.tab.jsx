@@ -16,7 +16,8 @@ const OPERATORS = [['GT', '高于'], ['GE', '达到'], ['LT', '低于'], ['LE', 
 // 和 docs/02 第 3.3 节的设备类别一致
 const DEVICES = [
   ['AC', '空调末端'], ['LIGHT', '智能照明'], ['SMOKE', '烟温探测器'], ['ENV', '环境传感器'], ['METER', '电表'], ['DOOR', '门禁'],
-  ['CAMERA', '摄像机'], ['FAN', '风机'], ['AHU', '空气处理机组'], ['PUMP', '水泵'], ['ELEVATOR', '电梯'], ['CHARGER', '充电桩'], ['GATE', '闸机'],
+  ['CAMERA', '摄像机'], ['PERIMETER', '周界探测器'],
+  ['FAN', '风机'], ['AHU', '空气处理机组'], ['PUMP', '水泵'], ['ELEVATOR', '电梯'], ['CHARGER', '充电桩'], ['GATE', '闸机'],
   ['TRANSFORMER', '变压器'], ['CABINET', '配电柜'], ['PV_INVERTER', '光伏逆变器'], ['BMS', '电池管理系统'], ['PCS', '储能变流器'], ['OTHER', '其他'],
 ]
 const nameOf = (items, code) => items.find(([c]) => c === code)?.[1] || '—'

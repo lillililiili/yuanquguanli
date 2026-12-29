@@ -20,3 +20,6 @@ export const stopAi = () => post('/ai/chat/stop')
 export const listReports = (params) => get('/reports', params)
 export const createReport = (body, key) => post('/reports', body, key)
 export const exportReport = (id) => download(`/reports/${id}/export`)
+
+/** 事件研判草稿，只填进表单，点保存才算数 */
+export const draftAnalysis = (id) => post(`/ai/events/${id}/analysis-draft`)

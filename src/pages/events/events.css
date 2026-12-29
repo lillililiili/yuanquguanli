@@ -56,6 +56,7 @@
 .ev-risk legend { padding: 0; margin-bottom: 5px; color: var(--t2); }
 .ev-risk legend i { color: var(--red); font-style: normal; }
 .ev-risk label { display: inline-flex; align-items: center; gap: 5px; margin-right: 20px; font-size: 14px; }
+.ev-draft { gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .ev-cause { gap: 6px; margin-bottom: 6px; }
 .ev-cause .inp[type=number] { flex: 0 0 76px; }
 .ev-task { display: flex; align-items: center; gap: 12px; padding: 10px 0; }

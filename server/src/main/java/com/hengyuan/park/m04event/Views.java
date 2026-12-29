@@ -161,7 +161,7 @@ final class Views {
       @NotBlank(message = "请填研判结论") @Size(max = 1000, message = "结论最多 1000 个字") String summary,
       @Size(max = 10, message = "原因最多 10 条") List<@Valid Cause> causes,
       @Size(max = 10, message = "建议最多 10 条") List<@NotBlank(message = "建议不能为空") @Size(max = 200, message = "每条建议最多 200 个字") String> suggestions,
-      @NotNull Integer version) {}
+      @Size(max = 80, message = "模型名称最多 80 个字") String modelName, @NotNull Integer version) {}
 
   record NotifyRequest(@NotEmpty(message = "请选通知谁") List<Long> receiverIds, List<Channel> channels,
       @NotNull Integer version) {}
