@@ -1,0 +1,30 @@
+.en-page { grid-template-rows: auto minmax(360px, 1.2fr) minmax(310px, 1fr); height: 100%; min-height: 800px; }
+.en-page .en-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.en-page .card.kpi, .en-page .card.kpi:hover { cursor: default; transform: none; box-shadow: var(--sh); }
+.en-main, .en-analysis { display: grid; gap: 14px; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.en-main { grid-template-columns: minmax(0, 1fr) 420px; }
+.en-analysis { grid-template-columns: 1.05fr 1.1fr 0.9fr 1fr; }
+.en-peak { display: flex; align-items: center; justify-content: space-between; flex: none; margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: #f3f9f7; font-size: 14px; }
+.en-peak.over { background: #fdf1f0; color: #c53d34; }
+.en-peak b { font-size: 17px; }
+.en-strategy { background: linear-gradient(158deg, #f1fcfa 0%, #fff 58%); }
+.en-pick { width: auto; height: 30px; padding: 0 8px; }
+.en-plan-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.en-plan-head .muted { margin-left: 10px; font-size: 13px; }
+.en-measures { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.en-measure { display: flex; align-items: center; gap: 10px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 9px; background: #fff; font-size: 13.5px; }
+.en-detail { margin-top: 3px; font-size: 12.5px; color: var(--t2); }
+.en-cut { white-space: nowrap; color: var(--sg-600); }
+.en-risk { color: var(--red); }
+.en-actions, .en-note { display: flex; align-items: center; justify-content: space-between; flex: none; gap: 8px; margin-top: 10px; }
+.en-actions { min-height: 34px; font-size: 13.5px; }
+.en-actions b, .en-note b { color: var(--sg-700); }
+.en-note { padding-top: 9px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--t2); }
+.en-note b { font-size: 14px; }
+.en-total { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 12.5px; color: var(--t2); }
+.en-total > div { background: #f3f9f7; padding: 8px 11px; border-radius: 8px; }
+.en-total strong { display: block; margin-top: 3px; font-size: 19px; color: var(--sg-600); }
+.en-list { display: grid; flex: 1; margin-top: 6px; grid-template-rows: repeat(4, 1fr); }
+.en-line { display: grid; align-items: center; gap: 8px; grid-template-columns: 3em 1fr 3.4em 5em; font-size: 12.5px; }
+.en-line > .num { text-align: right; }
+@media (max-width: 1450px) { .en-main { grid-template-columns: minmax(0, 1fr) 380px; } }

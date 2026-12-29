@@ -3,12 +3,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { countEvents, listEvents } from '../../api/event'
 import { subscribe } from '../../api/push'
 import { go, toast } from '../../bus'
-import { dateTime } from '../../format'
-import { Card, Empty, ErrorBox, KeywordBox, Loading, Pager, StatusTag, useList } from '../../components/base'
+import { Card, Empty, ErrorBox, KeywordBox, Loading, Pager, useList } from '../../components/base'
 import { can, useSession } from '../../session'
 import EventDetail from './EventDetail'
 import RegisterEvent from './RegisterEvent'
-import { CATEGORIES, CategoryIcon, OPEN_STAGES, placeOf, reading } from './parts'
+import { CATEGORIES, EventRow, OPEN_STAGES } from './parts'
 import './events.css'
 
 export const meta = { page: 'events', tab: 'pending', name: '待处理', order: 10, need: 'event:view' }
@@ -89,7 +88,7 @@ export default function Pending({ params }) {
           <div className="scroll ev-rows">
             {list.error ? <ErrorBox error={list.error} onRetry={refresh} /> : (
               <Loading on={list.loading && !list.items.length} style={{ minHeight: 120 }}>
-                {list.items.map((e) => <Row key={e.id} e={e} on={e.id === id} onClick={() => select(e.id)} />)}
+                {list.items.map((e) => <EventRow key={e.id} e={e} on={e.id === id} onClick={() => select(e.id)} />)}
                 {!list.loading && !list.items.length && <Empty text={keyword || category || status ? '没有找到' : '没有待处理的事件'} />}
               </Loading>
             )}
@@ -112,24 +111,5 @@ export default function Pending({ params }) {
         />
       )}
     </div>
-  )
-}
-
-function Row({ e, on, onClick }) {
-  return (
-    <button className={'al ev-row' + (on ? ' ev-selected' : '')} data-level={e.level} aria-current={on || undefined} onClick={onClick}>
-      <CategoryIcon code={e.category} />
-      <div className="grow">
-        <div className="t">{e.title}</div>
-        <div className="p">{placeOf(e)}</div>
-        {e.triggerValue != null && (
-          <div className="ev-snapshot"><span>触发值</span><b>{reading(e.triggerValue, e.unit)}</b></div>
-        )}
-      </div>
-      <div className="tm">
-        <div>{dateTime(e.occurredAt).slice(5, 16)}</div>
-        <StatusTag code={e.status} text={e.statusText} />
-      </div>
-    </button>
   )
 }

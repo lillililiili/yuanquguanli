@@ -14,6 +14,7 @@ import com.hengyuan.park.common.idem.Idempotent;
 import com.hengyuan.park.common.log.LogAction;
 import com.hengyuan.park.common.log.LogTarget;
 import com.hengyuan.park.m04event.Enums.*;
+import com.hengyuan.park.m04event.Tables.PointOption;
 import com.hengyuan.park.m04event.Tables.Rule;
 import com.hengyuan.park.m04event.Tables.RuleMapper;
 import jakarta.validation.Valid;
@@ -23,6 +24,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.web.bind.annotation.*;
@@ -45,7 +47,7 @@ class RuleController {
   }
 
   /** 哪种设备的哪个测点，比阈值怎样。deviceId 填了就只管这一台。 */
-  record Condition(@NotBlank(message = "请填测点编码") @Size(max = 40, message = "测点编码最多 40 个字") String pointCode,
+  record Condition(@NotBlank(message = "请选测点") @Size(max = 40, message = "测点编码最多 40 个字") String pointCode,
       @NotNull(message = "请选比较方式") Operator operator, @NotNull(message = "请填阈值") BigDecimal threshold,
       @Size(max = 16, message = "单位最多 16 个字") String unit, String deviceCategory, Long deviceId) {}
 
@@ -63,6 +65,11 @@ class RuleController {
     Page<Rule> page = q.toPage(SORTABLE, "-createdAt");
     mapper.selectPage(page, Wrappers.query());
     return ApiResponse.ok(PageResult.of(page, this::view));
+  }
+
+  @GetMapping("/points")
+  ApiResponse<List<PointOption>> points() {
+    return ApiResponse.ok(mapper.points());
   }
 
   private RuleView view(Rule r) {
