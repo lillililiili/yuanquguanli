@@ -13,6 +13,9 @@ const DEV = import.meta.env.DEV
 // 假页面只在本机开发时加载；正式打包时这一行变成 null，假数据不会进包
 const FakePage = DEV ? lazy(() => import('./fakePages')) : null
 
+// 手机：触屏且短边小于 768
+const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 768
+
 function useRoute() {
   const parse = () => {
     const [path] = location.hash.replace(/^#\/?/, '').split('?')
@@ -174,12 +177,17 @@ function Main({ page, params, permissions }) {
 
 function Workspace({ user, permissions }) {
   const route = useRoute()
-  const first = openPages([...NAV, ...OTHER], TABS, permissions, DEV)[0]
+  const pages = openPages([...NAV, ...OTHER], TABS, permissions, DEV)
+  const first = (PHONE && pages.find((p) => p.key === 'mobile')) || pages[0]
   const page = route.page || first?.key
   const [dialog, setDialog] = useState(null)
   const mainRef = useRef(null)
   useEffect(() => {
     if (mainRef.current) mainRef.current.scrollTop = 0
+  }, [page])
+  // 手机上“我的工单”按手机宽度显示，其他页面按电脑宽度显示，可以双指放大
+  useEffect(() => {
+    if (PHONE) document.querySelector('meta[name=viewport]').content = page === 'mobile' ? 'width=device-width, initial-scale=1' : 'width=1366'
   }, [page])
   const fake = DEV && page && (page.startsWith('old-') || (findPage(page) && !TABS.some((t) => t.page === page)))
   return (

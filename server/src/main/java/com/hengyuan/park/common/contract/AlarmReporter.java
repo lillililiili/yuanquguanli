@@ -6,7 +6,8 @@ import java.time.OffsetDateTime;
 /** 报告警信号。M04 提供，要不要生成事件、归到哪个事件由 M04 决定。 */
 public interface AlarmReporter {
   /**
-   * @param source 谁报的，例 M06、M08、FIRE
+   * @param source 谁报的，决定事件来源显示什么：M04、M06、M07 是“规则触发”，M08、M10 是“模型识别”，
+   *     其他写法如 FIRE、PERIMETER 是“子系统上报”。周界报警来自围栏，不是识别出来的，填 PERIMETER
    * @param signalNo 对方的编号，同一个来源里不重复；重复报只算一次
    * @param category 事件类别码，见 docs/02 第 3.3 节
    * @param level 建议的等级码

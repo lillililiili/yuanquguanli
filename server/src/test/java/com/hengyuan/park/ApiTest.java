@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.hengyuan.park.common.contract.AssetDirectory;
 import com.hengyuan.park.common.contract.DeviceControl;
 import com.hengyuan.park.common.contract.UserDirectory;
+import com.hengyuan.park.common.file.FileService;
 import com.hengyuan.park.m04event.WrongModuleMapper;
 import java.io.ByteArrayInputStream;
 import java.net.URLEncoder;
@@ -27,6 +28,7 @@ class ApiTest extends ApiTestBase {
   @Autowired UserDirectory userDirectory;
   @Autowired AssetDirectory assets;
   @Autowired DeviceControl devices;
+  @Autowired FileService files;
 
   static Reply create(Client c, Object body, String key) throws Exception {
     return c.call("POST", "/departments", body, "Idempotency-Key", key);
@@ -232,30 +234,31 @@ class ApiTest extends ApiTestBase {
 
   // ———— 附件 ————
 
-  static final byte[] PNG = java.util.Base64.getDecoder().decode(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
-
-  Reply upload(Client c, String name, byte[] body) throws Exception {
-    String b = "----park";
-    byte[] head = ("--" + b + "\r\nContent-Disposition: form-data; name=\"bizType\"\r\n\r\nevent\r\n--" + b
-        + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + name
-        + "\"\r\nContent-Type: image/png\r\n\r\n").getBytes(StandardCharsets.UTF_8);
-    byte[] tail = ("\r\n--" + b + "--\r\n").getBytes(StandardCharsets.UTF_8);
-    byte[] all = java.nio.ByteBuffer.allocate(head.length + body.length + tail.length).put(head).put(body).put(tail).array();
-    return c.call("POST", "/files", all, "Content-Type", "multipart/form-data; boundary=" + b);
-  }
-
   @Test
   void 附件传上去能原样取回_别人看不到_假图片传不了() throws Exception {
     Client c = boss();
-    Reply up = upload(c, "现场.png", PNG);
+    Reply up = upload(c, "event", "现场.png", PNG);
     assertThat(up.code()).as(up.toString()).isZero();
     String path = up.data().get("url").asString().replace("/api/v1", "");
     HttpResponse<byte[]> down = c.raw("GET", path, null);
     assertThat(down.body()).isEqualTo(PNG);
     assertThat(down.headers().firstValue("Content-Type")).contains("image/png");
     assertThat(new Client().login("guard", PASSWORD).call("GET", path, null).code()).isEqualTo(40401);
-    assertThat(upload(c, "网页.png", "<script>alert(1)</script>".getBytes()).code()).isEqualTo(40001);
+    assertThat(upload(c, "event", "网页.png", "<script>alert(1)</script>".getBytes()).code()).isEqualTo(40001);
+  }
+
+  @Test
+  void 附件挂到单据后能列出来_能读内容() throws Exception {
+    Client c = boss();
+    long id = Long.parseLong(upload(c, "event", "现场.png", PNG).data().get("id").asString());
+    assertThatThrownBy(() -> files.open(id)).hasMessage("没找到这条记录"); // 还没挂上
+    long boss = db.queryForObject("SELECT id FROM users WHERE username = 'boss'", Long.class);
+    db.update("UPDATE files SET biz_id = 990001 WHERE id = ? AND uploaded_by = ?", id, boss);
+    assertThat(files.of("event", 990001)).singleElement().satisfies(f -> assertThat(f.fileName()).isEqualTo("现场.png"));
+    assertThat(files.of("work_order", 990001)).isEmpty();
+    try (var in = files.open(id)) {
+      assertThat(in.readAllBytes()).isEqualTo(PNG);
+    }
   }
 
   // ———— 推送 ————

@@ -371,9 +371,10 @@ export function KeywordBox({ value = '', onSearch, placeholder, width }) {
 // —— 状态和提示 ——
 const TONE = {
   ENABLED: 'green', ONLINE: 'green', SUCCEEDED: 'green', COMPLETED: 'green', APPROVED: 'green', PASSED: 'green',
+  PENDING_ARCHIVE: 'green', PENDING_REVIEW: 'purple',
   URGENT: 'red', ALARM: 'red', FAILED: 'red', REJECTED: 'red', DENIED: 'red', HIGH: 'red',
-  IMPORTANT: 'orange', PENDING: 'orange', PENDING_ACCEPT: 'orange', REPAIRING: 'orange', TIMEOUT: 'orange', MEDIUM: 'orange',
-  NORMAL: 'blue', PROCESSING: 'blue', HANDLING: 'blue', EN_ROUTE: 'blue', SENT: 'blue', RUNNING: 'blue',
+  IMPORTANT: 'orange', PENDING: 'orange', PENDING_ANALYSIS: 'orange', PENDING_NOTIFY: 'orange', PENDING_ACCEPT: 'orange', REPAIRING: 'orange', TIMEOUT: 'orange', MEDIUM: 'orange',
+  NORMAL: 'blue', PENDING_DISPATCH: 'blue', PROCESSING: 'blue', HANDLING: 'blue', EN_ROUTE: 'blue', SENT: 'blue', RUNNING: 'blue',
 }
 /** 状态标签。显示后端给的中文，颜色按状态码定 */
 export function StatusTag({ code, text }) {

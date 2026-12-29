@@ -97,3 +97,16 @@ test('没有权限的人看不到入口，直接打开地址也被拦', async ({
   expect(res.status()).toBe(403)
   expect(errors).toEqual([])
 })
+
+test('手机上登录后直接进“我的工单”，按手机宽度显示', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  const page = await context.newPage()
+  await page.goto('/')
+  await login(page, 'maintainer', DEV_PASSWORD)
+  await expect(page.locator('.app.route-mobile')).toBeVisible()
+  // 旧的假页面本身比手机宽，先只看页头。C 线做好 P14 后删掉下面这一行
+  await page.addStyleTag({ content: '.main { display: none }' })
+  expect(await page.evaluate(() => [innerWidth, document.documentElement.scrollWidth])).toEqual([390, 390])
+  if (process.env.SHOTS) await page.screenshot({ path: 'test-results/shot-phone.png' })
+  await context.close()
+})

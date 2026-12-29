@@ -8,6 +8,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
@@ -76,6 +77,8 @@ public abstract class ApiTestBase {
   protected class Client {
     public String cookie;
     public String csrf;
+
+    public Client() {}
 
     public HttpResponse<byte[]> raw(String method, String path, Object body, String... headers) throws Exception {
       HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1" + path));
@@ -149,9 +152,26 @@ public abstract class ApiTestBase {
     return UUID.randomUUID().toString();
   }
 
+  /** 一张 1×1 的真图片 */
+  protected static final byte[] PNG = java.util.Base64.getDecoder().decode(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+
+  /** 传附件。bizType 例 event、work_order */
+  protected Reply upload(Client c, String bizType, String name, byte[] body) throws Exception {
+    String b = "----park";
+    byte[] head = ("--" + b + "\r\nContent-Disposition: form-data; name=\"bizType\"\r\n\r\n" + bizType + "\r\n--" + b
+        + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + name
+        + "\"\r\nContent-Type: image/png\r\n\r\n").getBytes(StandardCharsets.UTF_8);
+    byte[] tail = ("\r\n--" + b + "--\r\n").getBytes(StandardCharsets.UTF_8);
+    byte[] all = java.nio.ByteBuffer.allocate(head.length + body.length + tail.length).put(head).put(body).put(tail).array();
+    return c.call("POST", "/files", all, "Content-Type", "multipart/form-data; boundary=" + b);
+  }
+
   protected class Socket implements WebSocket.Listener {
     public final BlockingQueue<String> got = new LinkedBlockingQueue<>();
     public final CompletableFuture<Integer> closed = new CompletableFuture<>();
+
+    public Socket() {}
 
     public WebSocket open(Client c, String topics) throws Exception {
       WebSocket s = HTTP.newWebSocketBuilder().header("Cookie", c.cookie == null ? "a=b" : c.cookie)

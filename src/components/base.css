@@ -18,3 +18,9 @@
 .tab-page { display: flex; flex-direction: column; height: 100%; gap: 10px; }
 .tab-page > .seg { align-self: flex-start; flex: none; }
 .tab-page > .page { flex: 1; min-height: 0; }
+/* 手机上的“我的工单”：不按电脑宽度撑开，页头只留标题和用户菜单 */
+@media (max-width: 767px) {
+  #root:has(> .app.route-mobile), .app.route-mobile { min-width: 0; }
+  .app.route-mobile .hdr :is(.nav, .clock, .open-park-screen) { display: none; }
+  .app.route-mobile .main { padding: 10px; }
+}

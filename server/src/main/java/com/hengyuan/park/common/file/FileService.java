@@ -68,6 +68,19 @@ public class FileService {
     if (n != ids.size()) throw BizException.field("fileIds", "附件已失效，请重新上传");
   }
 
+  /** 一张单据的全部附件，按上传先后排。能不能看由调用的模块先查好。 */
+  public List<FileController.FileView> of(String bizType, long bizId) {
+    return mapper.selectList(Wrappers.<FileEntity>lambdaQuery().eq(FileEntity::getBizType, bizType)
+        .eq(FileEntity::getBizId, bizId).orderByAsc(FileEntity::getId)).stream().map(FileController.FileView::of).toList();
+  }
+
+  /** 读已经挂到单据上的附件，打包归档时用。用完要关；不要在事务里调。能不能看由调用的模块先查好。 */
+  public InputStream open(long fileId) {
+    FileEntity f = mapper.selectById(fileId);
+    if (f == null || f.bizId == null) throw BizException.notFound();
+    return open(f);
+  }
+
   FileEntity require(long id, CurrentUser user) {
     FileEntity f = mapper.selectById(id);
     if (f == null) throw BizException.notFound();

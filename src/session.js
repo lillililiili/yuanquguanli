@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react'
 import * as api from './api/system'
 import { ApiError, LOGIN_EXPIRED, setCsrfToken } from './api/request'
-import { disconnect } from './api/push'
+import { connect, disconnect } from './api/push'
 import { ui } from './bus'
 
 // status: loading 正在确认 / in 已登录 / out 未登录 / error 连不上后端
@@ -56,6 +56,17 @@ export async function logout() {
 
 ui.on('login-expired', () => state.status === 'in' && leave('登录已过期，请重新登录'))
 ui.on('must-change-password', () => state.user && set({ user: { ...state.user, mustChangePassword: true } }))
+
+// 推送被后端断开：还登录着就换上新权限再连，页面上正在填的内容不受影响；已失效时请求本身会退到登录页
+ui.on('push-refused', async function check() {
+  if (state.status !== 'in') return
+  try {
+    enter(await api.me())
+    connect()
+  } catch (e) {
+    if (e.code !== LOGIN_EXPIRED) setTimeout(check, 5000)
+  }
+})
 
 export function useSession() {
   return useSyncExternalStore(
