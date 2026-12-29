@@ -51,4 +51,25 @@ class NotReady {
   EventDirectory eventDirectoryNotReady() {
     return List::of;
   }
+
+  @Bean
+  @Fallback
+  SystemSettings systemSettingsNotReady() {
+    return new SystemSettings() {
+      @Override
+      public String parkName() {
+        return "恒源园区";
+      }
+
+      @Override
+      public List<String> notifyChannels() {
+        return List.of("IN_APP");
+      }
+
+      @Override
+      public List<Long> notifyReceivers(String level) {
+        return List.of();
+      }
+    };
+  }
 }

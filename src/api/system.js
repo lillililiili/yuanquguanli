@@ -25,3 +25,7 @@ export const resetUserPassword = (id) => post(`/users/${id}/reset-password`)
 export const exportUsers = (params) => download('/users/export', params)
 /** 选人下拉框。params: { permission, keyword } */
 export const userOptions = (params) => get('/users/options', params)
+
+export const listOperationLogs = (params, signal) => get('/operation-logs', params, signal)
+export const logModules = () => get('/operation-logs/modules')
+export const exportOperationLogs = (params) => download('/operation-logs/export', params)
