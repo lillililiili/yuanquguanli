@@ -190,13 +190,40 @@ export function warm(d) {
   d.room += ((d.on ? d.set : 17) - d.room) * (d.on ? 0.08 : 0.01)
 }
 
-/** 过一次闸：在里面的就出，不在的就进。车辆入口只挑外面的车，车辆出口只挑里面的，没有就返回 null。inside 记着谁在里面 */
-export function nextPass(gate, ids, inside) {
-  const only = gate.type === 'VEHICLE' && gate.name.match(/入口|出口/)?.[0]
-  const fit = only ? ids.filter((x) => inside.has(x) === (only === '出口')) : ids
-  const id = fit[Math.floor(Math.random() * fit.length)]
-  if (!id) return null
-  const out = inside.delete(id)
-  if (!out) inside.add(id)
-  return { id, direction: out ? 'OUT' : 'IN' }
+/** 北京时间当天零点 */
+export const midnight = (t) => EPOCH + place(t).day * DAY * MIN
+
+/**
+ * 一天里谁几点过哪个闸，按时间排好。同一天算几遍都一样，编号也一样，所以重启后重发不会多记。
+ * 八成的人 7:30～9:30 来，17:00～19:30 走，中间有人出去一趟；休息日只来一成半。有车的人开车来。
+ * @param start 这天零点
+ * @param people [{ person_no, plate_no }]，没车的 plate_no 是 null
+ * @param gates [{ code, name, type }]，名字里有“入口”的车道只进，有“出口”的只出
+ */
+export function dayPassages(start, people, gates) {
+  const { day } = place(start)
+  const date = new Date(start + 8 * 60 * MIN).toISOString().slice(0, 10)
+  const doors = gates.filter((g) => g.type === 'PERSON')
+  const lanes = { IN: gates.filter((g) => g.type === 'VEHICLE' && !g.name.includes('出口')), OUT: gates.filter((g) => g.type === 'VEHICLE' && !g.name.includes('入口')) }
+  const out = []
+  for (const { person_no: personNo, plate_no: plateNo } of people) {
+    const r = (tag) => noise(personNo + tag, day)
+    if (r('来') > (isRest(day) ? 0.15 : 0.8)) continue
+    const at = (tag, from, hours) => start + Math.round((from + ((r(tag) + r(tag + '2')) / 2) * hours) * 3600) * 1000 // 两头人少，中间人多
+    const trips = [[at('到', 7.5, 2), 'IN'], [at('走', 17, 2.5), 'OUT']]
+    if (r('出门') < 0.3) {
+      const leave = at('出去', 10, 5)
+      trips.push([leave, 'OUT'], [leave + (20 + Math.floor(60 * r('回来'))) * MIN, 'IN'])
+    }
+    trips.forEach(([t, direction], i) => {
+      const add = (no, gate, passedAt, x) => gate && out.push({ recordNo: `${date}-${no}-${i}`, gateCode: gate.code, direction, result: 'PASSED', passedAt, ...x })
+      const pick = (list) => list[Math.floor(r('闸' + i) * list.length)]
+      const person = { subjectType: 'PERSON', personNo }
+      const wrong = r('认错' + i) < 0.02
+      if (wrong) add(personNo + '-X', pick(doors), t - 15_000, { ...person, method: 'FACE', result: 'DENIED', denyReason: '人脸不匹配' })
+      add(personNo, pick(doors), t, { ...person, method: wrong || r('刷卡' + i) < 0.3 ? 'CARD' : 'FACE' })
+      if (plateNo) add(plateNo, pick(lanes[direction]), t + (direction === 'IN' ? -MIN : MIN), { subjectType: 'VEHICLE', plateNo, method: 'PLATE' })
+    })
+  }
+  return out.sort((a, b) => a.passedAt - b.passedAt)
 }

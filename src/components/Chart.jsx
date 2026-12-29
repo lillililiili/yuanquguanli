@@ -29,7 +29,7 @@ export default function Chart({ option, style, className, onClick }) {
 
 export const C = {
   sg: '#00796e', sg2: '#22a596', sg3: '#5cc2b5', blue: '#4b8df8', orange: '#f5a524', red: '#e5484d', purple: '#8b6cff', gray: '#9aa9a7',
-  axis: { axisLine: { lineStyle: { color: '#d9e3e1' } }, axisTick: { show: false }, axisLabel: { color: '#8a9a98', fontSize: 11 }, splitLine: { lineStyle: { color: '#eef3f2' } } },
+  axis: { axisLine: { lineStyle: { color: '#d9e3e1' } }, axisTick: { show: false }, axisLabel: { color: '#8a9a98', fontSize: 11 }, nameTextStyle: { color: '#8a9a98' }, splitLine: { lineStyle: { color: '#eef3f2' } } },
   tip: { trigger: 'axis', backgroundColor: 'rgba(255,255,255,.97)', borderColor: '#d6e6e3', textStyle: { color: '#1d2b2a', fontSize: 12 }, extraCssText: 'box-shadow:0 6px 18px rgba(0,0,0,.1);border-radius:8px' },
 }
 export const grad = (c, a = 0.28) => new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: hexA(c, a) }, { offset: 1, color: hexA(c, 0.01) }])

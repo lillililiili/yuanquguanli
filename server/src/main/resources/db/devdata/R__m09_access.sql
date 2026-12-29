@@ -1,5 +1,5 @@
 -- 开发和测试用的出入口、人员、车辆、车位。真实清单等厂家和园区给（docs/01 的 Q07）。
--- 通行记录不放在这里，用模拟器产生：启动后端时设环境变量 PARK_ACCESS_SIMULATOR=true。
+-- 通行记录不放在这里，由设备模拟器产生：npm run simulator。
 -- 改了这个文件，下次启动会重新执行，所以每条都要能重复执行。
 INSERT INTO gates (code, name, type) VALUES
   ('P-MAIN','主入口人行闸机','PERSON'),

@@ -160,10 +160,10 @@ function Algorithms({ turn, onChanged }) {
               {manage ? <Switch on={a.enabled} onChange={(v) => flip(a, v)} /> : <span className={'tag ' + (a.enabled ? 'green' : 'gray')}>{a.enabled ? '启用' : '停用'}</span>}
             </div>
             <div className="row muted">
-              <span className="grow">{a.cameraIds.length} 台摄像机 · 复核 {num(a.sampleCount)} 条</span>
+              <span>{a.cameraIds.length} 台摄像机 · 复核 {num(a.sampleCount)} 条</span>
+              <span className="grow">{a.accuracyPct != null && <Bar v={a.accuracyPct} />}</span>
               {manage && <button className="link" onClick={() => setEditing(a)}>设置</button>}
             </div>
-            {a.accuracyPct != null && <Bar v={a.accuracyPct} />}
           </div>
         )) : <Empty text="没有识别算法" />}
       </Loaded>

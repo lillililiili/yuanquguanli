@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { exportBaseData, importBaseData, listBaseData } from '../../api/system'
 import { toast } from '../../bus'
 import { Card, ErrorBox, Field, Modal, useSubmit } from '../../components/base'
+import { num } from '../../format'
 import './base-data.css'
 
 export const meta = { page: 'system', tab: 'base-data', name: '基础资料', order: 65, need: 'system:manage' }
@@ -25,7 +26,7 @@ export default function BaseData() {
 
   const group = (list) => (
     <div className="bd-tiles">
-      {list.map((r) => <div key={r.name} className="bd-tile"><span>{r.name}</span><b className="num">{r.count}</b></div>)}
+      {list.map((r) => <div key={r.name} className="bd-tile"><span>{r.name}</span><b className="num">{num(r.count)}</b></div>)}
     </div>
   )
   return (
@@ -78,7 +79,7 @@ function Upload({ onClose, onSaved }) {
         <>
           <button className="btn" disabled={busy} onClick={onClose}>取消</button>
           {total > 0
-            ? <button className="btn pri" disabled={busy} onClick={save.submit}>{save.busy ? '导入中…' : `导入 ${total} 条`}</button>
+            ? <button className="btn pri" disabled={busy} onClick={save.submit}>{save.busy ? '导入中…' : `导入 ${num(total)} 条`}</button>
             : <button className="btn pri" disabled={busy || !file || !!result} onClick={check.submit}>{check.busy ? '检查中…' : '检查'}</button>}
         </>
       }>
@@ -91,7 +92,7 @@ function Upload({ onClose, onSaved }) {
       </Field>
       {bad && (
         <>
-          <div className="form-error" role="alert">有 {result.errorCount} 处错，都没有导入。改好文件再选一次。</div>
+          <div className="form-error" role="alert">有 {num(result.errorCount)} 处错，都没有导入。改好文件再选一次。</div>
           <div className="bd-table">
             <table className="tbl dense">
               <thead><tr><th>表</th><th>行</th><th>列</th><th>问题</th></tr></thead>
@@ -109,7 +110,7 @@ function Upload({ onClose, onSaved }) {
             <thead><tr><th>表</th><th>新增</th><th>修改</th><th>停用</th><th>没变</th></tr></thead>
             <tbody>
               {result.sheets.map((s) => (
-                <tr key={s.name}><td>{s.name}</td><td>{s.added}</td><td>{s.changed}</td><td>{s.stopped}</td><td>{s.unchanged}</td></tr>
+                <tr key={s.name}><td>{s.name}</td><td>{num(s.added)}</td><td>{num(s.changed)}</td><td>{num(s.stopped)}</td><td>{num(s.unchanged)}</td></tr>
               ))}
             </tbody>
           </table>
