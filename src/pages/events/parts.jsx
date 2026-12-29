@@ -1,0 +1,54 @@
+// 事件页几处共用的小东西
+import Icon from '../../components/Icon'
+import { StatusTag } from '../../components/base'
+
+export const CATEGORIES = [
+  ['SECURITY', '安防'], ['FIRE', '消防'], ['ENERGY', '能源'], ['DEVICE', '设备'], ['ENVIRONMENT', '环境'], ['ACCESS', '通行'],
+]
+const LOOK = {
+  ENVIRONMENT: ['Thermometer', '#e5484d'],
+  ENERGY: ['Zap', '#f08c2e'],
+  SECURITY: ['ShieldAlert', '#7c5cff'],
+  FIRE: ['Flame', '#e5484d'],
+  DEVICE: ['Wrench', '#3b82f6'],
+  ACCESS: ['Car', '#0a8f80'],
+}
+// 没归档的 8 个状态，按处理顺序排
+export const OPEN_STAGES = [
+  ['PENDING_ANALYSIS', '待研判'], ['PENDING_NOTIFY', '待通知'], ['PENDING_DISPATCH', '待派单'], ['PENDING_ACCEPT', '待接单'],
+  ['EN_ROUTE', '前往现场'], ['HANDLING', '处置中'], ['PENDING_REVIEW', '待复核'], ['PENDING_ARCHIVE', '待归档'],
+]
+
+export function CategoryIcon({ code, size = 18, className = 'ico' }) {
+  const [name, color] = LOOK[code] || ['Bell', '#738a98']
+  return (
+    <div className={className} style={{ background: color + '1a', color }}>
+      <Icon name={name} size={size} />
+    </div>
+  )
+}
+
+export const placeOf = (e) => [e.buildingName, e.floorName, e.roomName].filter(Boolean).join(' ') || '位置未知'
+
+export const reading = (value, unit) => (value == null ? null : value + (unit || ''))
+
+export function LevelTag({ e }) {
+  return <StatusTag code={e.level} text={e.levelText} />
+}
+
+/** 发现到归档用了几分钟 */
+export const minutesOf = (e) =>
+  e.archivedAt ? Math.max(0, Math.round((new Date(e.archivedAt) - new Date(e.occurredAt)) / 60000)) : null
+
+export function Photos({ files }) {
+  if (!files.length) return null
+  return (
+    <div className="ev-photos">
+      {files.map((f) => (
+        <a key={f.id} href={f.url} target="_blank" rel="noreferrer">
+          {f.mimeType.startsWith('image/') ? <img src={f.url} alt={f.fileName} /> : f.fileName}
+        </a>
+      ))}
+    </div>
+  )
+}

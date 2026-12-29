@@ -1,0 +1,152 @@
+package com.hengyuan.park.m05work;
+
+import com.hengyuan.park.common.auth.Auth;
+import com.hengyuan.park.common.auth.CurrentUser;
+import com.hengyuan.park.common.api.BizException;
+import com.hengyuan.park.common.api.ErrorCode;
+import com.hengyuan.park.common.contract.DeviceControl;
+import com.hengyuan.park.common.contract.UserDirectory;
+import com.hengyuan.park.common.contract.UserDirectory.UserBrief;
+import com.hengyuan.park.common.json.JsonConfig;
+import com.hengyuan.park.m04event.EventOrders;
+import com.hengyuan.park.m04event.Notifier;
+import com.hengyuan.park.m05work.Enums.*;
+import com.hengyuan.park.m05work.Tables.*;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 工单表只在这里和 WorkOrderService 写。这里放新建、完成、关闭，事件模块也从这里进来。 */
+@Component
+class OrderBook implements EventOrders {
+  private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyyMMdd");
+  private final OrderMapper orders;
+  private final LogMapper logs;
+  private final UserDirectory users;
+  private final DeviceControl devices;
+  private final Notifier notifier;
+
+  OrderBook(OrderMapper orders, LogMapper logs, UserDirectory users, DeviceControl devices, Notifier notifier) {
+    this.orders = orders;
+    this.logs = logs;
+    this.users = users;
+    this.devices = devices;
+    this.notifier = notifier;
+  }
+
+  /** 补上编号、负责人、状态，存进去，通知负责人。在事务里调。 */
+  Order insert(Order o, String note) {
+    UserBrief u = users.find(o.assigneeId);
+    CurrentUser me = Auth.userOrNull();
+    orders.queue();
+    String prefix = "WO-" + LocalDate.now(JsonConfig.BEIJING).format(DAY) + "-";
+    o.orderNo = prefix + String.format("%03d", orders.lastNo(prefix) + 1);
+    o.status = Status.PENDING_ACCEPT;
+    o.version = 0;
+    o.assigneeNameSnapshot = u.realName();
+    o.assigneeDeptSnapshot = u.departmentName();
+    o.dispatchedBy = me == null ? null : me.id();
+    orders.insert(o);
+    log(o, "派单", note, OffsetDateTime.now(), null);
+    tellAssignee(o, "新工单：");
+    return o;
+  }
+
+  void tellAssignee(Order o, String prefix) {
+    notifier.send("work_order", o.id, List.of(o.assigneeId), prefix + o.title,
+        o.orderNo + (o.locationSnapshot == null ? "" : "，" + o.locationSnapshot) + "，请接单处理。");
+  }
+
+  void save(Order o) {
+    if (orders.updateById(o) == 0) throw new BizException(ErrorCode.VERSION_CONFLICT);
+  }
+
+  void log(Order o, String action, String content, OffsetDateTime at, String key) {
+    CurrentUser u = Auth.userOrNull();
+    OrderLog l = new OrderLog();
+    l.workOrderId = o.id;
+    l.action = action;
+    l.content = content;
+    l.operatorId = u == null ? null : u.id();
+    l.operatorNameSnapshot = u == null ? "系统" : u.realName();
+    l.happenedAt = at;
+    l.idempotencyKey = key;
+    logs.insert(l);
+  }
+
+  void complete(Order o, OffsetDateTime at) {
+    o.status = Status.COMPLETED;
+    o.completedAt = at;
+    save(o);
+    if (o.deviceId != null) devices.changeOpenRepairs(o.deviceId, -1);
+  }
+
+  void close(Order o, String reason) {
+    boolean processing = o.status == Status.PROCESSING;
+    o.status = Status.CLOSED;
+    o.closeReason = reason;
+    o.closedAt = OffsetDateTime.now();
+    save(o);
+    log(o, "关闭", reason, o.closedAt, null);
+    if (processing && o.deviceId != null) devices.changeOpenRepairs(o.deviceId, -1);
+  }
+
+  // ———— 事件模块调 ————
+
+  @Override
+  @Transactional
+  public Brief create(NewOrder n) {
+    Order o = new Order();
+    o.type = Type.EVENT;
+    o.title = n.title();
+    o.content = n.content();
+    o.eventId = n.eventId();
+    o.eventNoSnapshot = n.eventNo();
+    o.deviceId = n.deviceId();
+    o.deviceNameSnapshot = n.deviceName();
+    o.assetNoSnapshot = n.assetNo();
+    o.buildingId = n.buildingId();
+    o.locationSnapshot = n.location().isEmpty() ? null : n.location();
+    o.assigneeId = n.assigneeId();
+    o.idempotencyKey = "event-" + n.eventId();
+    insert(o, n.content());
+    return new Brief(o.id, o.orderNo);
+  }
+
+  @Override
+  public Brief find(long eventId) {
+    Order o = orders.ofEvent(eventId);
+    return o == null ? null : new Brief(o.id, o.orderNo);
+  }
+
+  @Override
+  @Transactional
+  public void returned(long eventId, String reason) {
+    Order o = orders.lockOpenOfEvent(eventId);
+    orders.reopen(o.id);
+    log(o, "复核退回", reason, OffsetDateTime.now(), null);
+    // 退回可能不止一次，标题带上时间才不会被当成重复通知
+    notifier.send("work_order", o.id, List.of(o.assigneeId),
+        "复核退回：" + o.title + "（" + OffsetDateTime.now(JsonConfig.BEIJING).format(DateTimeFormatter.ofPattern("MM-dd HH:mm:ss")) + "）",
+        reason);
+  }
+
+  @Override
+  @Transactional
+  public void completed(long eventId) {
+    Order o = orders.lockOpenOfEvent(eventId);
+    OffsetDateTime now = OffsetDateTime.now();
+    complete(o, now);
+    log(o, "完成", null, now, null);
+  }
+
+  @Override
+  @Transactional
+  public void closed(long eventId, String reason) {
+    Order o = orders.lockOpenOfEvent(eventId);
+    if (o != null) close(o, reason);
+  }
+}
