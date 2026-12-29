@@ -177,6 +177,19 @@ final class Tables {
     @Select("SELECT event_id FROM alarm_signals WHERE source = #{source} AND source_signal_no = #{no}")
     Long eventId(@Param("source") String source, @Param("no") String no);
 
+    record SnapshotRow(Long fileId, String box, String cameraName, OffsetDateTime capturedAt) {}
+
+    /** 识别出这个事件时的抓拍图。同一件事反复报会有很多张，只取第一张和最近 11 张。 */
+    @Select("""
+        SELECT file_id, box, camera_name, captured_at FROM (
+          SELECT r.file_id, r.box::text AS box, r.camera_name, r.captured_at,
+            row_number() OVER (ORDER BY r.captured_at, r.file_id) AS first_no,
+            row_number() OVER (ORDER BY r.captured_at DESC, r.file_id DESC) AS last_no
+          FROM alarm_signals s JOIN v_recognition_snapshots r ON r.signal_no = s.source_signal_no
+          WHERE s.source = 'M08' AND s.event_id = #{eventId}) t
+        WHERE first_no = 1 OR last_no <= 11 ORDER BY first_no""")
+    List<SnapshotRow> snapshots(@Param("eventId") long eventId);
+
     /** 这个事件还有几条告警没恢复。 */
     @Select("SELECT count(*)::int FROM alarm_signals WHERE event_id = #{eventId} AND recovered_at IS NULL")
     int active(@Param("eventId") long eventId);

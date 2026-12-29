@@ -108,7 +108,7 @@ public class FileService {
     FileEntity f = mapper.selectById(id);
     if (f == null) throw BizException.notFound();
     BizFileAccess a = access.get(f.bizType);
-    boolean ok = f.bizId == null ? Objects.equals(f.uploadedBy, user.id()) : a != null && a.canRead(f.bizId, user);
+    boolean ok = f.bizId == null ? Objects.equals(f.uploadedBy, user.id()) : a != null && a.canRead(f.bizId, f.id, user);
     if (!ok) throw BizException.notFound();
     return f;
   }

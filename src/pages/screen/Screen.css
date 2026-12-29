@@ -10,7 +10,7 @@
   font-size:var(--s);font-family:'Microsoft YaHei','PingFang SC',sans-serif;line-height:1.38;
   font-variant-numeric:tabular-nums;
 }
-.sc-shell :where(button:not(.park-player button,.sf-shell button,.park-feed button)){border:0;background:none;color:inherit;padding:0;font:inherit;display:flex;align-items:center;justify-content:center;gap:.45em;transition:color .14s,background-color .18s,border-color .18s,box-shadow .2s}
+.sc-shell :where(button:not(.sf-shell button)){border:0;background:none;color:inherit;padding:0;font:inherit;display:flex;align-items:center;justify-content:center;gap:.45em;transition:color .14s,background-color .18s,border-color .18s,box-shadow .2s}
 .sc-shell button:focus-visible{outline:2px solid #82fbeb;outline-offset:-2px}
 .sc-shell button:disabled{cursor:default}
 .sc-tools button:disabled{opacity:.45}
@@ -103,10 +103,9 @@
 .sc-lot footer span:before{content:'';display:inline-block;width:.8em;height:.8em;background:#18958f;border-radius:2px;margin-right:.55em}
 .sc-lot footer span+span:before{background:#285065}
 .sc-lot footer b{color:#e8f9ff;font-weight:500}
-.sc-alerts{overflow:auto;margin:.13em .52em .5em;display:grid;grid-auto-rows:4.35em;flex:1;min-height:0}
-.sc-alerts::-webkit-scrollbar{width:3px}
-.sc-alerts::-webkit-scrollbar-thumb{background-color:#245264}
-.sc-box .sc-alerts button{gap:.65em;min-width:0;justify-content:flex-start;text-align:left;padding:0 .5em;border-bottom:1px solid #1c3948;position:relative}
+/* 只显示放得下的整行，其余点“全部”看 */
+.sc-alerts{overflow:hidden;margin:.13em .52em .5em;display:grid;grid-template-rows:repeat(auto-fill,minmax(4.35em,1fr));grid-auto-rows:0;flex:1;min-height:0}
+.sc-box .sc-alerts button{gap:.65em;min-width:0;overflow:hidden;justify-content:flex-start;text-align:left;padding:0 .5em;border-bottom:1px solid #1c3948;position:relative}
 .sc-alerts button:last-child{border-bottom-color:transparent}
 .sc-alerts button.on,.sc-alerts button:hover{background:#10394b;box-shadow:inset 2px 0 var(--tone)}
 .sc-alerts button i{height:2.14em;aspect-ratio:1;display:grid;place-items:center;background:color-mix(in srgb,var(--tone) 13%,transparent);border-radius:5px;color:var(--tone)}
@@ -114,10 +113,11 @@
 .sc-alerts button div{min-width:0;flex:1}
 .sc-alerts button div>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sc-alerts button b{font-size:.96em;font-weight:500}
-.sc-alerts button span{font-size:.8em;color:#97bacc;margin-top:.2em}
+.sc-alerts button span{font-size:.8em;color:#97bacc;margin-top:.2em;display:flex;white-space:pre}
+.sc-alerts button em{font-style:normal;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .sc-alerts button small{font-size:.8em;color:var(--tone);white-space:nowrap}
 .sc-empty{flex:1;color:var(--sky);text-align:center;align-content:center}
-.sc-alerts .sc-empty{grid-row:1/4}
+.sc-alerts .sc-empty{grid-row:1/-1}
 .sc-stage{display:flex;min-width:0;min-height:0;position:relative;flex-direction:column;align-items:stretch;padding:0 .75vw;gap:var(--gap);isolation:isolate;overflow:hidden}
 .sc-stage.sc-expanded{position:fixed;inset:0;z-index:100;background:#041725;padding:1.65vh 2vw}
 .sc-stage.sc-expanded .sc-tabs{max-width:68vw;align-self:center;width:100%}
@@ -146,7 +146,7 @@
 .sc-pin strong{font:500 1.06em var(--num);line-height:1.3;color:var(--accent)}
 .sc-pin:hover .sc-label,.sc-pin.focus .sc-label{border-color:var(--accent);background:#103344f5;box-shadow:0 0 1.06em color-mix(in srgb,var(--accent) 33%,transparent),inset 0 0 .7em color-mix(in srgb,var(--accent) 20%,transparent)}
 .sc-pin.no-pin:before,.sc-pin.no-pin .sc-label{display:none}
-.sc-tools,.sc-compass{position:absolute;z-index:6;top:.4em;display:flex;flex-direction:column;align-items:center}
+.sc-tools{position:absolute;z-index:6;top:.4em;display:flex;flex-direction:column;align-items:center}
 .sc-tools{right:.28em;gap:.3em}
 .sc-stage .sc-tools button{height:2.1em;width:2.1em;border-radius:4px;background:#0a2738eb;border:1px solid #205067;color:#a3d0dc}
 .sc-tools button svg{width:1.18em;height:1.18em}
@@ -225,7 +225,7 @@
 }
 .sf-shell .sf-title svg {color:#48f7da}
 .sf-shell .sf-title strong {color:#e5fdff;font-weight:600}
-.sf-shell .sf-title .sf-count,.sf-shell .sf-risk small{color:#ff927a}
+.sf-shell .sf-risk small{color:#ff927a}
 .sf-shell .sf-stack {flex:1; min-height:0; width:100%;overflow:visible}
 .sf-shell .sf-deck {color:#62d0e7;cursor:pointer;outline:none}
 .sf-shell .sf-deck.is-selected {color:#ffdc7a}

@@ -23,6 +23,7 @@ import com.hengyuan.park.common.json.JsonConfig;
 import com.hengyuan.park.common.log.LogTarget;
 import com.hengyuan.park.common.ws.PushHub;
 import com.hengyuan.park.m04event.Enums.*;
+import com.hengyuan.park.m04event.Tables.SignalMapper.SnapshotRow;
 import com.hengyuan.park.m04event.Tables.*;
 import com.hengyuan.park.m04event.Views.*;
 import java.math.BigDecimal;
@@ -55,6 +56,7 @@ class EventService implements EventFlow, EventDirectory {
   private final AnalysisMapper analyses;
   private final TimelineMapper timelines;
   private final LinkageMapper linkages;
+  private final SignalMapper signals;
   private final EventOrders orders;
   private final Notifier notifier;
   private final UserDirectory users;
@@ -65,13 +67,14 @@ class EventService implements EventFlow, EventDirectory {
   private final FileService files;
   private final JsonMapper json;
 
-  EventService(EventMapper events, AnalysisMapper analyses, TimelineMapper timelines, LinkageMapper linkages,
+  EventService(EventMapper events, AnalysisMapper analyses, TimelineMapper timelines, LinkageMapper linkages, SignalMapper signals,
       EventOrders orders, Notifier notifier, UserDirectory users, AssetDirectory assets, DeviceControl devices,
       PushHub push, SystemSettings settings, FileService files, JsonMapper json) {
     this.events = events;
     this.analyses = analyses;
     this.timelines = timelines;
     this.linkages = linkages;
+    this.signals = signals;
     this.orders = orders;
     this.notifier = notifier;
     this.users = users;
@@ -136,7 +139,13 @@ class EventService implements EventFlow, EventDirectory {
     return new EventDetail(e, order, a == null ? null : view(a),
         timelines.of(e.id).stream().map(TimelineView::of).toList(),
         linkages.of(e.id).stream().map(LinkageView::of).toList(),
-        order == null ? List.of() : files.of("work_order", order.id()), allowed(e, Auth.user()));
+        order == null ? List.of() : files.of("work_order", order.id()),
+        signals.snapshots(e.id).stream().map(this::view).toList(), allowed(e, Auth.user()));
+  }
+
+  private SnapshotView view(SnapshotRow s) {
+    return new SnapshotView(s.fileId(), "/api/v1/files/" + s.fileId(), s.cameraName(), s.capturedAt(),
+        s.box() == null ? null : json.readValue(s.box(), new TypeReference<List<BigDecimal>>() {}));
   }
 
   private AnalysisView view(Analysis a) {

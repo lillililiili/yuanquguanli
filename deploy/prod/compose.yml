@@ -97,7 +97,7 @@ services:
   storage: # 照片和附件，S3 接口
     <<: *common
     image: chrislusf/seaweedfs:4.59
-    # 只有一台，选主不用等 10 秒；停的时候也不用等别的机器
+    # 只有一台，启动选主、停止时都不用等别的机器
     command: >-
       server -dir=/data -ip=storage -ip.bind=0.0.0.0
       -master.electionTimeout=2s -master.heartbeatInterval=200ms -volume.preStopSeconds=1 -s3.preStopSeconds=0

@@ -18,16 +18,18 @@ import org.springframework.transaction.TransactionException;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 过闸记录和视频识别结果。这里只检查格式，不存；存的事归 M09、M08。
+ * 过闸记录和视频识别结果。这里只检查格式、存抓拍图，记录归 M09、M08 存。
  * 数据库暂时用不了时往外抛，整条消息会重来，所以收的一方要按 recordNo 去重。
  */
 @Service
 class ThirdPartyRecords {
   private static final Logger log = LoggerFactory.getLogger(ThirdPartyRecords.class);
   private final ApplicationEventPublisher events;
+  private final Snapshots snapshots;
 
-  ThirdPartyRecords(ApplicationEventPublisher events) {
+  ThirdPartyRecords(ApplicationEventPublisher events, Snapshots snapshots) {
     this.events = events;
+    this.snapshots = snapshots;
   }
 
   void passages(String gateway, JsonNode items) {
@@ -45,8 +47,14 @@ class ThirdPartyRecords {
       if (confidence != null && (confidence.signum() < 0 || confidence.compareTo(new BigDecimal(100)) > 0)) {
         throw new IllegalArgumentException("confidencePct 要在 0 到 100 之间");
       }
-      return new RecognitionReceived(gateway, must(i, "recordNo"), must(i, "cameraChannelNo"), must(i, "algorithmCode"),
-          must(i, "resultCode"), confidence, box(i.path("box")), null, time(i, "capturedAt"));
+      String no = must(i, "recordNo");
+      String camera = must(i, "cameraChannelNo");
+      String algorithm = must(i, "algorithmCode");
+      String result = must(i, "resultCode");
+      OffsetDateTime at = time(i, "capturedAt");
+      // 别的都没问题才存图
+      return new RecognitionReceived(gateway, no, camera, algorithm, result, confidence, box(i.path("box")),
+          snapshots.save(gateway, no, camera, algorithm, result, at, i.path("snapshot")), at);
     });
   }
 

@@ -61,7 +61,7 @@ export default function Energy() {
   )
 }
 
-const Change = ({ value }) => <>比昨天这时候 {value > 0 ? '↑' : value < 0 ? '↓' : ''} <b className="num">{num(Math.abs(value), 1)}%</b></>
+const Change = ({ value }) => <>较昨日同期 {value > 0 ? '↑' : value < 0 ? '↓' : ''} <b className="num">{num(Math.abs(value), 1)}%</b></>
 
 function LoadCard({ curve, onHandle }) {
   const { data, error, reload } = curve

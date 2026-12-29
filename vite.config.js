@@ -7,17 +7,9 @@ const proxy = {
   '/ws': { target: backend, ws: true },
 }
 
-// 打包时把假页面换成空文件，假数据、演示视频都不进正式包
-const dropFakePages = {
-  name: 'drop-fake-pages',
-  apply: 'build',
-  enforce: 'pre',
-  load: (id) => (id.endsWith('/src/fakePages.jsx') ? 'export default null' : null),
-}
-
 export default defineConfig({
   base: './',
-  plugins: [react(), dropFakePages],
+  plugins: [react()],
   build: { chunkSizeWarningLimit: 4000 },
   server: {
     host: '127.0.0.1',
