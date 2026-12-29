@@ -19,6 +19,8 @@ button.tw-event:hover { background: var(--sg-50); }
 .tw-slabs { flex: 1; width: 100%; min-height: 0; }
 .tw-slabs [role='button'] { cursor: pointer; outline: none; }
 
+.tw-park { display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 25vw, 420px); gap: 14px; min-height: 0; }
+.tw-map { min-height: 560px; padding: 0; overflow: hidden; }
 .tw-building { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 4px; border: 0; border-bottom: 1px dashed var(--line); background: none; color: inherit; text-align: left; }
 .tw-building:hover { background: var(--sg-50); }
 .tw-building .ic { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 10px; background: var(--sg-100); color: var(--sg-600); }
@@ -63,4 +65,4 @@ button.tw-event:hover { background: var(--sg-50); }
 .tw-command small { display: block; color: var(--t3); }
 .tw-picture { flex: none; }
 .tw-picture .sec-feed { aspect-ratio: 16 / 9; }
-@media (max-width: 1100px) { .tw-two, .tw-page .floor-overview { grid-template-columns: minmax(0, 1fr); } .tw-page { height: auto; } .tw-floor .fl-main { min-height: 600px; } }
+@media (max-width: 1100px) { .tw-park, .tw-two, .tw-page .floor-overview { grid-template-columns: minmax(0, 1fr); } .tw-page { height: auto; } .tw-floor .fl-main { min-height: 600px; } }
