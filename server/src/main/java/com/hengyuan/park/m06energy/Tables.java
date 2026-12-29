@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -84,10 +85,50 @@ final class Tables {
 
   record ParkDay(BigDecimal energyKwh, BigDecimal carbonKg, BigDecimal carbonFactor, Boolean whole) {}
 
+  record SlotRow(Long meterId, Scope scope, Long buildingId, Long floorId, OffsetDateTime slotStart, BigDecimal kw,
+      BigDecimal dayKwh) {}
+
   record Covered(BigDecimal energyKwh, Integer hours) {}
 
   @Mapper
   interface UsageMapper {
+    @Insert("""
+        INSERT INTO energy_slots AS s (meter_id, slot_start, end_reading, end_at)
+        SELECT m, slot, v, t FROM jsonb_to_recordset(#{rows}::jsonb) AS x(m bigint, slot timestamptz, v numeric, t timestamptz)
+        ORDER BY m, slot
+        ON CONFLICT (meter_id, slot_start) DO UPDATE SET end_reading = excluded.end_reading, end_at = excluded.end_at,
+          updated_at = now() WHERE excluded.end_at >= s.end_at""")
+    int mergeSlots(@Param("rows") String rows);
+
+    @Delete("DELETE FROM energy_slots WHERE slot_start < #{before}")
+    int deleteSlots(@Param("before") OffsetDateTime before);
+
+    /**
+     * 每块楼栋表、楼层表每 5 分钟的平均负荷，和当天到那时用了多少电。
+     * 前 5 分钟没读数、读数变小（换过表）时是空的。装了表但一条读数都没有的，留一行空的。
+     */
+    @Select("""
+        WITH s AS (
+          SELECT meter_id, slot_start, end_reading, end_at,
+            lag(slot_start) OVER w AS p_slot, lag(end_reading) OVER w AS p_reading, lag(end_at) OVER w AS p_at,
+            (slot_start AT TIME ZONE 'Asia/Shanghai')::date::timestamp AT TIME ZONE 'Asia/Shanghai' AS day0
+          FROM energy_slots WHERE slot_start >= #{from}::timestamptz - interval '5 minutes' AND slot_start < #{to}
+          WINDOW w AS (PARTITION BY meter_id ORDER BY slot_start)),
+        base AS (
+          SELECT d.meter_id, d.day0, COALESCE(
+            (SELECT end_reading FROM energy_hourly h WHERE h.meter_id = d.meter_id AND h.hour_start = d.day0 - interval '1 hour'),
+            (SELECT start_reading FROM energy_hourly h WHERE h.meter_id = d.meter_id AND h.hour_start >= d.day0
+              AND h.hour_start < d.day0 + interval '1 day' ORDER BY h.hour_start LIMIT 1)) AS reading
+          FROM (SELECT DISTINCT meter_id, day0 FROM s) d)
+        SELECT m.id AS meter_id, m.scope, m.building_id, m.floor_id, s.slot_start,
+          CASE WHEN s.p_slot = s.slot_start - interval '5 minutes' AND s.end_reading >= s.p_reading
+            THEN (s.end_reading - s.p_reading) * m.ratio * 3600 / extract(epoch FROM s.end_at - s.p_at) END AS kw,
+          CASE WHEN s.end_reading >= b.reading THEN (s.end_reading - b.reading) * m.ratio END AS day_kwh
+        FROM energy_meters m LEFT JOIN s ON s.meter_id = m.id AND s.slot_start >= #{from}
+          LEFT JOIN base b ON b.meter_id = m.id AND b.day0 = s.day0
+        WHERE m.scope IN ('BUILDING','FLOOR') AND m.deleted_at IS NULL ORDER BY m.id, s.slot_start""")
+    List<SlotRow> slots(@Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
+
     /**
      * 一批读数按“电表 + 小时”归好，合到小时表。rows 是 JSON 数组。
      * 楼栋和分项只在第一次建这一行时抄下来，以后电表改了归属，旧记录不变。

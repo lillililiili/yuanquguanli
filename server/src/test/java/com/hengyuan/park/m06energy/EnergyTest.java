@@ -80,7 +80,7 @@ class EnergyTest extends ApiTestBase {
 
   @AfterEach
   void clean() {
-    for (String t : List.of("load_alarms", "peak_strategies", "load_forecasts", "energy_daily", "energy_hourly",
+    for (String t : List.of("load_alarms", "peak_strategies", "load_forecasts", "energy_slots", "energy_daily", "energy_hourly",
         "energy_meters", "carbon_targets")) db.update("DELETE FROM " + t);
     db.update("DELETE FROM load_limits WHERE valid_from > '2020-02-01'");
     db.update("DELETE FROM carbon_factors WHERE valid_from > '2020-02-01'");
