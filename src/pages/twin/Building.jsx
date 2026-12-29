@@ -76,5 +76,9 @@ function Usage({ floors, items }) {
       }],
     }
   }, [floors, items])
-  return <Card title="今日分层用电"><div style={{ height: 170 }}><Chart option={option} /></div></Card>
+  return (
+    <Card title="今日分层用电">
+      {items.some((x) => x.energyKwh != null) ? <div style={{ height: 170 }}><Chart option={option} /></div> : <Empty />}
+    </Card>
+  )
 }

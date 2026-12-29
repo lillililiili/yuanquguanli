@@ -5,7 +5,7 @@ import { api, checkPage, login, watch } from './checks'
 import { ADMIN, DEV_PASSWORD, sql } from './db.mjs'
 
 const clean = () => sql(`DELETE FROM events WHERE event_no LIKE 'E2E-TW%'; DELETE FROM device_commands;
-  DELETE FROM point_latest; DELETE FROM point_readings; DELETE FROM device_states;
+  DELETE FROM energy_hourly; DELETE FROM energy_daily; DELETE FROM point_latest; DELETE FROM point_readings; DELETE FROM device_states;
   UPDATE gateways SET online = false, last_seen_at = NULL`)
 test.beforeEach(clean)
 test.afterAll(clean)
@@ -36,9 +36,15 @@ test('从园区一层层点到设备，数和台账对得上，刷新还在', as
   await expect(page.locator('.tw-building', { hasText: '储能站' })).toContainText('未装表')
   await checkPage(page)
 
+  // 地图上点楼栋也能进去
+  const pin = page.locator('.tw-map').getByRole('button', { name: /研发中心/ })
+  await pin.click()
+  await expect(page.locator('.park-building h3')).toHaveText('研发中心')
+  await page.goBack()
   await office.click()
   await expect(page.locator('.tw-facts')).toContainText(`设备${total}台`)
   await expect(page.locator('.tw-event')).toContainText('办公室温度偏高')
+  await expect(page.locator('.card', { hasText: '今日分层用电' }).last()).toContainText('暂无数据') // 电表没读数，不画空图
   const third = page.locator('.park-levels button', { hasText: '3F' })
   await expect(third).toContainText('1 条告警')
   await expect(third).toContainText('1 台离线')
