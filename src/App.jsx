@@ -1,20 +1,20 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Icon from './components/Icon'
 import { Confirm, Empty, ErrorBox, NoPermission, Seg } from './components/base'
 import ChangePassword from './components/ChangePassword'
 import Login from './pages/Login'
 import { HEADER_TOOLS, TABS } from './pages/registry'
-import { NAV, OTHER, findPage, openPages, openTabs, pickTab } from './nav'
+import { NAV, OTHER, openPages, openTabs, pickTab } from './nav'
 import { can, logout, restore, useSession } from './session'
 import { go, ui } from './bus'
 import { dateTime } from './format'
 
-const DEV = import.meta.env.DEV
-// 假页面只在本机开发时加载；正式打包时这一行变成 null，假数据不会进包
-const FakePage = DEV ? lazy(() => import('./fakePages')) : null
-
 // 手机：触屏且短边小于 768
 const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 768
+/** 手机上登录和“我的工单”按手机宽度显示，其他页面按电脑宽度显示，可以双指放大 */
+const fitPhone = (narrow) => {
+  if (PHONE) document.querySelector('meta[name=viewport]').content = narrow ? 'width=device-width, initial-scale=1' : 'width=1366'
+}
 
 function useRoute() {
   const parse = () => {
@@ -69,7 +69,7 @@ function Header({ page, user, permissions, onPassword, onLogout }) {
     <div className="hdr">
       <Logo />
       <nav className="nav">
-        {openPages(NAV, TABS, permissions, DEV).map((p) => (
+        {openPages(NAV, TABS, permissions).map((p) => (
           <a key={p.key} href={'#/' + p.key} className={page === p.key ? 'on' : ''}>{p.name}</a>
         ))}
       </nav>
@@ -137,36 +137,23 @@ function Toasts() {
 }
 
 function Main({ page, params, permissions }) {
-  // 本机开发时，old- 开头的地址看原来的假页面，例 #/old-ops
-  const old = DEV && page.startsWith('old-')
-  const key = old ? page.slice(4) : page
-  const p = findPage(key)
-  const done = TABS.some((t) => t.page === key)
-  if (!p || !(done || DEV)) return <Empty text="没有这个页面" />
-  if (done && !old) {
-    const tabs = openTabs(TABS, key, permissions)
-    if (!tabs.length) return <NoPermission />
-    const { tab, params: rest } = pickTab(tabs, params)
-    return (
-      <div className="tab-page">
-        {tabs.length > 1 && (
-          <Seg items={tabs.map((t) => [t.tab, t.name])} value={tab.tab} onChange={(t) => go(`#/${key}/${t}`)} />
-        )}
-        <tab.Component key={tab.tab} params={rest} />
-      </div>
-    )
-  }
-  if (!can(permissions, p.need)) return <NoPermission />
+  if (!TABS.some((t) => t.page === page)) return <Empty text="没有这个页面" />
+  const tabs = openTabs(TABS, page, permissions)
+  if (!tabs.length) return <NoPermission />
+  const { tab, params: rest } = pickTab(tabs, params)
   return (
-    <Suspense fallback={<Empty text="加载中…" icon="Loader" />}>
-      <FakePage page={key} params={params} />
-    </Suspense>
+    <div className="tab-page">
+      {tabs.length > 1 && (
+        <Seg items={tabs.map((t) => [t.tab, t.name])} value={tab.tab} onChange={(t) => go(`#/${page}/${t}`)} />
+      )}
+      <tab.Component key={tab.tab} params={rest} />
+    </div>
   )
 }
 
 function Workspace({ user, permissions }) {
   const route = useRoute()
-  const pages = openPages([...NAV, ...OTHER], TABS, permissions, DEV)
+  const pages = openPages([...NAV, ...OTHER], TABS, permissions)
   const first = (PHONE && pages.find((p) => p.key === 'mobile')) || pages[0]
   const page = route.page || first?.key
   const [dialog, setDialog] = useState(null)
@@ -174,18 +161,13 @@ function Workspace({ user, permissions }) {
   useEffect(() => {
     if (mainRef.current) mainRef.current.scrollTop = 0
   }, [page])
-  // 手机上“我的工单”按手机宽度显示，其他页面按电脑宽度显示，可以双指放大
-  useEffect(() => {
-    if (PHONE) document.querySelector('meta[name=viewport]').content = page === 'mobile' ? 'width=device-width, initial-scale=1' : 'width=1366'
-  }, [page])
-  const fake = DEV && page && (page.startsWith('old-') || (findPage(page) && !TABS.some((t) => t.page === page)))
+  useEffect(() => fitPhone(page === 'mobile'), [page])
   return (
-    <div className={'app route-' + page?.replace('old-', '')}>
+    <div className={'app route-' + page}>
       {page !== 'screen' && (
         <Header page={page} user={user} permissions={permissions}
           onPassword={() => setDialog('password')} onLogout={() => setDialog('logout')} />
       )}
-      {fake && page !== 'screen' && <div className="fake-mark">这一页还是假数据，正式版里看不到</div>}
       <div className="main" ref={mainRef}>
         {user.mustChangePassword ? null
           : page ? <Main key={page} page={page} params={route.params} permissions={permissions} />
@@ -205,6 +187,9 @@ export default function App() {
   useEffect(() => {
     restore()
   }, [])
+  useEffect(() => {
+    if (s.status !== 'in') fitPhone(true)
+  }, [s.status])
   return (
     <>
       {s.status === 'loading' && <Empty text="加载中…" icon="Loader" />}

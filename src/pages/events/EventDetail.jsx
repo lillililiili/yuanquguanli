@@ -77,7 +77,7 @@ export default function EventDetail({ id, onChanged }) {
               <span className="muted num">{e.eventNo}</span>
             </div>
             <div className="row muted ev-facts">
-              <span><Icon name="MapPin" size={13} />{placeOf(e)}<TwinLink e={e} /></span>
+              {placeOf(e) && <span><Icon name="MapPin" size={13} />{placeOf(e)}<TwinLink e={e} /></span>}
               {e.deviceName && <span><Icon name="Cpu" size={13} />{e.deviceName}（{e.assetNo}）</span>}
               <span><Icon name="Clock" size={13} />{dateTime(e.occurredAt)}</span>
               <span>{e.sourceText}{e.signalCount > 1 && ` · ${e.signalCount} 次告警`}</span>

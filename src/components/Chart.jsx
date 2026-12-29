@@ -1,5 +1,12 @@
 import { useEffect, useRef } from 'react'
-import * as echarts from 'echarts'
+import { BarChart, LineChart, PieChart, SankeyChart } from 'echarts/charts'
+import { GridComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, MarkPointComponent, TooltipComponent } from 'echarts/components'
+import * as echarts from 'echarts/core'
+import { LegacyGridContainLabel } from 'echarts/features'
+import { CanvasRenderer } from 'echarts/renderers'
+
+// 只装用到的图，包小一半。画别的图先在这里加
+echarts.use([LineChart, BarChart, PieChart, SankeyChart, GridComponent, TooltipComponent, LegendComponent, MarkLineComponent, MarkAreaComponent, MarkPointComponent, LegacyGridContainLabel, CanvasRenderer])
 
 export default function Chart({ option, style, className, onClick }) {
   const ref = useRef(null)

@@ -1,4 +1,4 @@
-// 公共组件。这里不许引用 store.js 和 data/，正式页面只从这里拿组件。
+// 公共组件，各页面都从这里拿
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Icon from './Icon'
 import { shortId } from '../format'

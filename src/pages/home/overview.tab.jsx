@@ -145,7 +145,7 @@ function Alerts({ from: { data, error, reload }, link }) {
               <CategoryIcon code={e.category} />
               <div className="grow">
                 <div className="t">{e.title}</div>
-                <div className="p">{e.place || '位置未知'}</div>
+                {e.place && <div className="p">{e.place}</div>}
               </div>
               <div className="tm">{shortTime(e.occurredAt, today)}<StatusTag code={e.status} text={e.statusText} /></div>
             </Tag>

@@ -10,17 +10,15 @@
 .form-field > em, .form-error { display: block; margin-top: 4px; color: var(--red); font-size: 12.5px; font-style: normal; }
 .inp:focus-visible { outline: 0; border-color: var(--sg-500); box-shadow: 0 0 0 3px #009d8812; }
 .fbar > .inp, .fbar > select { width: auto; min-width: 130px; height: 34px; }
-.fake-mark { flex: none; padding: 5px 20px; background: var(--orange-bg); color: #9a5210; font-size: 13px; }
 .menu-button { width: 100%; border: 0; background: none; color: inherit; text-align: left; }
-/* 大屏按钮样式原来写在 Screen.css，那个文件只随假页面加载，这里补上 */
 .hdr .open-park-screen { border: 1px solid #8bffed90; color: #f0fffd; background: #073f4226; display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1; white-space: nowrap; padding: 7px 9px; border-radius: 5px; }
 /* 带页签的页面：页签栏在上，内容占满剩下的高度 */
 .tab-page { display: flex; flex-direction: column; height: 100%; gap: 10px; }
 .tab-page > .seg { align-self: flex-start; flex: none; }
 .tab-page > .page { flex: 1; min-height: 0; }
-/* 手机上的“我的工单”：不按电脑宽度撑开，页头只留标题和用户菜单 */
+/* 手机上的登录和“我的工单”：不按电脑宽度撑开，页头只留标题和用户菜单 */
 @media (max-width: 767px) {
-  #root:has(> .app.route-mobile), .app.route-mobile { min-width: 0; }
+  #root:has(> .login, > .app.route-mobile), .app.route-mobile { min-width: 0; }
   .app.route-mobile .hdr :is(.nav, .clock, .open-park-screen) { display: none; }
   .app.route-mobile .main { padding: 10px; }
 }
