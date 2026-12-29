@@ -261,6 +261,16 @@ class EventApiTest extends ApiTestBase {
   }
 
   @Test
+  void 用了模型草稿_记下模型名称_重新手填就是人工() throws Exception {
+    JsonNode e = ok(act(duty, create(), "analysis", Map.of("riskLevel", "LOW", "summary", "风机停转", "modelName", "测试模型")));
+    assertThat(e.at("/analysis/sourceText").asString()).isEqualTo("模型");
+    assertThat(e.at("/analysis/modelName").asString()).isEqualTo("测试模型");
+    e = ok(act(duty, e, "analysis", Map.of("riskLevel", "LOW", "summary", "接触器坏了")));
+    assertThat(e.at("/analysis/sourceText").asString()).isEqualTo("人工");
+    assertThat(e.at("/analysis/modelName").isNull()).isTrue();
+  }
+
+  @Test
   void 只能派给运维和安保_短信还不能发() throws Exception {
     JsonNode e = ok(act(duty, create(), "analysis", Map.of("riskLevel", "LOW", "summary", "看一下")));
     assertThat(act(duty, e, "notify", Map.of("receiverIds", List.of(user("worker")), "channels", List.of("SMS"))).message()).contains("短信");
