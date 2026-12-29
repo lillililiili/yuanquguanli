@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.hengyuan.park.common.db.BaseEntity;
 import com.hengyuan.park.common.db.SoftDeleteEntity;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -55,6 +56,47 @@ final class Entities {
     public Integer durationMs;
     public Boolean succeeded;
     public String error;
+  }
+
+  @TableName("chat_sessions")
+  static class ChatSession extends SoftDeleteEntity {
+    public Long userId;
+    public String title;
+  }
+
+  @TableName("chat_messages")
+  static class ChatMessage extends BaseEntity {
+    public Long sessionId;
+    public String role;
+    public String content;
+    public String sources;
+    public Long callLogId;
+  }
+
+  @TableName("reports")
+  static class Report extends BaseEntity {
+    public ReportType type;
+    public LocalDate reportDate;
+    public Integer version;
+    public String content;
+    public OffsetDateTime dataUntil;
+    public Long createdBy;
+  }
+
+  @Mapper
+  interface ChatSessionMapper extends BaseMapper<ChatSession> {}
+
+  @Mapper
+  interface ChatMessageMapper extends BaseMapper<ChatMessage> {}
+
+  @Mapper
+  interface ReportMapper extends BaseMapper<Report> {
+    /** 同一天的日报排队生成，版本号才不会撞。 */
+    @Select("SELECT pg_advisory_xact_lock(hashtext('reports'))::text")
+    String lock();
+
+    @Select("SELECT coalesce(max(version), 0) + 1 FROM reports WHERE type = #{type} AND report_date = #{date}")
+    int nextVersion(@Param("type") ReportType type, @Param("date") LocalDate date);
   }
 
   @Mapper

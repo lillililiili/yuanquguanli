@@ -38,12 +38,12 @@ function query(params) {
   return s ? '?' + s : ''
 }
 
-async function send(method, path, { params, body, form, key, signal } = {}) {
+async function send(method, path, { params, body, form, key, signal, limit } = {}) {
   const headers = { Accept: 'application/json' }
   if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken
   if (key) headers['Idempotency-Key'] = key
   if (body !== undefined) headers['Content-Type'] = 'application/json'
-  const timeout = AbortSignal.timeout(form ? 120_000 : TIMEOUT)
+  const timeout = AbortSignal.timeout(limit || (form ? 120_000 : TIMEOUT))
   try {
     return await fetch(BASE + path + query(params), {
       method,
@@ -80,6 +80,30 @@ export const del = (path) => call('DELETE', path)
 /** key 是防重复编号，新增、派单、下发指令必须带，用 newKeeper() 生成 */
 export const post = (path, body, key) => call('POST', path, { body, key })
 export const postForm = (path, form) => call('POST', path, { form })
+
+/** 边生成边收（SSE），收到一条就调一次 onEvent(名称, 数据)。开始前出错和普通接口一样报错；signal 用来中途取消 */
+export async function postStream(path, body, onEvent, signal) {
+  const res = await send('POST', path, { body, signal, limit: 240_000 })
+  if (!res.headers.get('Content-Type')?.includes('event-stream')) return unwrap(res)
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+  let rest = ''
+  for (;;) {
+    let part
+    try {
+      part = await reader.read()
+    } catch (e) {
+      if (signal?.aborted) throw e
+      throw new ApiError('回答中断，请重试')
+    }
+    if (part.done) return
+    const blocks = (rest + part.value).split('\n\n')
+    rest = blocks.pop()
+    for (const b of blocks) {
+      const [, event, data] = /^event: (.*)\ndata: (.*)$/.exec(b) || []
+      if (event) onEvent(event, JSON.parse(data))
+    }
+  }
+}
 
 /** 下载导出文件 */
 export async function download(path, params) {

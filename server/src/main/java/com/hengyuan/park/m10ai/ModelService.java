@@ -18,6 +18,7 @@ import java.net.URISyntaxException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.dao.DuplicateKeyException;
@@ -180,7 +181,17 @@ class ModelService {
     return view(id);
   }
 
-  void record(AiModel m, String scene, CurrentUser by, long startNanos, Answer answer, String error) {
+  /** 正在用的对话模型。没有就是没配置。 */
+  Optional<AiModel> activeChat() {
+    return Optional.ofNullable(models.selectOne(Wrappers.<AiModel>query().eq("kind", ModelKind.CHAT).eq("status", ModelStatus.ENABLED)));
+  }
+
+  AiModel requireChat() {
+    return activeChat().orElseThrow(() -> new BizException(ErrorCode.WRONG_STATUS, "还没有配置模型"));
+  }
+
+  /** 返回这条调用记录的编号。 */
+  long record(AiModel m, String scene, CurrentUser by, long startNanos, Answer answer, String error) {
     CallLog c = new CallLog();
     c.modelId = m.id;
     c.modelNameSnapshot = m.name;
@@ -192,6 +203,7 @@ class ModelService {
     c.succeeded = error == null;
     c.error = error;
     calls.insert(c);
+    return c.id;
   }
 
   @Transactional
