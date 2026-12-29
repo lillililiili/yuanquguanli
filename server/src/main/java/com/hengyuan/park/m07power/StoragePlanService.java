@@ -104,7 +104,8 @@ class StoragePlanService {
 
   private PlanView view(StoragePlan p, Map<Long, String> names) {
     return new PlanView(p.id, p.planNo, p.nodeId, p.mode, p.powerKw, p.startAt, p.endAt, p.minSocPct, p.maxSocPct,
-        p.status, p.cancelCommandNo != null && p.status != PlanStatus.CANCELLED, name(p.createdBy, names),
+        p.status,
+        p.cancelCommandNo != null && (p.status == PlanStatus.SENT || p.status == PlanStatus.RUNNING), name(p.createdBy, names),
         name(p.confirmedBy, names), p.confirmedAt, p.actualEnergyKwh, p.cancelReason, p.failReason, p.createdAt);
   }
 

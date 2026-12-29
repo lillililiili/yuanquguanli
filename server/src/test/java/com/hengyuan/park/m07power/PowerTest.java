@@ -440,6 +440,30 @@ class PowerTest extends ApiTestBase {
   }
 
   @Test
+  void 取消没答复_到点结束后显示最终状态_迟到的回执不改结果() throws Exception {
+    Client c = dispatcher();
+    OffsetDateTime start = now().minusMinutes(30);
+    for (boolean ran : List.of(true, false)) {
+      when(devices.send(any())).thenReturn("CMD-1");
+      long id = sent(c);
+      answer(id, "CMD-1", true, null);
+      when(devices.send(any())).thenReturn("CMD-2");
+      assertThat(post(c, "/" + id + "/cancel", Map.of("reason", "负荷降了")).data().get("cancelling").asBoolean()).isTrue();
+      db.update("UPDATE storage_plans SET start_at = ?, end_at = ? WHERE id = ?", start, start.plusMinutes(20), id);
+      sendAll(start.plusMinutes(1), "1", "1", "1", ran ? "180" : "0");
+      plans.advance(now());
+      String last = ran ? "FINISHED" : "FAILED";
+      for (boolean ok : List.of(true, false)) {
+        JsonNode p = c.call("GET", "/power/storage-plans?status=" + last, null).data().at("/items/0");
+        assertThat(p.get("id").asString()).isEqualTo(String.valueOf(id));
+        assertThat(p.get("cancelling").asBoolean()).isFalse();
+        answer(id, "CMD-2", ok, ok ? null : "晚了");
+        assertThat(row(id)).containsEntry("status", last);
+      }
+    }
+  }
+
+  @Test
   void 到点没下发的自动取消() throws Exception {
     Client c = dispatcher();
     long id = Long.parseLong(post(c, "", plan(1, 2, "DISCHARGE")).data().get("id").asString());
