@@ -1,5 +1,7 @@
 // 实时推送。用法：useEffect(() => subscribe('event', onMessage, reload), [])
 // 断线会自动重连，重连后调一次 reload 补上中间漏掉的。
+import { ui } from '../bus'
+
 const topics = new Map() // 主题 -> Set<{onMessage, onReconnect}>
 let socket = null
 let timer = null
@@ -10,7 +12,7 @@ function sendTopics() {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ topics: [...topics.keys()] }))
 }
 
-function connect() {
+export function connect() {
   clearTimeout(timer)
   if (!topics.size || (socket && socket.readyState <= WebSocket.OPEN)) return
   const s = new WebSocket(location.origin.replace(/^http/, 'ws') + '/ws')
@@ -28,7 +30,9 @@ function connect() {
   s.onclose = (e) => {
     if (socket !== s) return
     socket = null
-    if (e.code === 4401 || !topics.size) return // 登录失效，不再重连
+    if (!topics.size) return
+    // 退出、停用或改了权限。是哪一种由 session.js 去问后端，还登录着就重连
+    if (e.code === 4401) return ui.emit('push-refused')
     timer = setTimeout(connect, Math.min(30_000, 1000 * 2 ** tries++))
   }
 }
