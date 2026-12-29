@@ -258,3 +258,48 @@ test('生成研判草稿：填进表单能改能退回，保存才算数；模�
     forget()
   }
 })
+
+test('识别抓拍图：显示框，点开看大图；没有图不显示', async ({ page, browser }) => {
+  const errors = watch(page)
+  await enter(page, 'dispatcher')
+  await expect(page.getByRole('navigation').first()).toBeVisible()
+  // 传一张真图，再当成算法服务报来的
+  const me = await (await page.request.get('/api/v1/auth/me')).json()
+  const image = await page.screenshot({ type: 'jpeg' })
+  const up = await page.request.post('/api/v1/files', {
+    multipart: { bizType: 'camera_snapshot', file: { name: 'a.jpg', mimeType: 'image/jpeg', buffer: image } },
+    headers: { 'X-CSRF-Token': me.data.csrfToken },
+  })
+  const file = (await up.json()).data.id
+  addEvent('储能站攀爬翻越', { category: 'SECURITY' })
+  addEvent('没有抓拍图的事件')
+  sql(`UPDATE files SET biz_id = (SELECT id FROM cameras WHERE channel_no = 'E1-CAM') WHERE id = ${file};
+    DELETE FROM recognition_records WHERE source_record_no = 'E2E-SHOT';
+    INSERT INTO recognition_records (source_record_no, camera_id, algorithm_id, camera_name_snapshot, result_code, confidence, box, snapshot_file_id, captured_at, received_at)
+      SELECT 'E2E-SHOT', c.id, a.id, '储能站摄像机', 'CLIMBING', 0.95, '[0.2,0.3,0.25,0.4]', ${file}, now(), now() FROM cameras c, ai_algorithms a WHERE c.channel_no = 'E1-CAM' AND a.code = 'PERIMETER';
+    INSERT INTO alarm_signals (source, source_signal_no, content, occurred_at, received_at, event_id)
+      SELECT 'M08', 'E2E-SHOT', '攀爬翻越', now(), now(), id FROM events WHERE title = '储能站攀爬翻越';
+    UPDATE events SET assignee_id = (SELECT id FROM users WHERE username = 'maintainer') WHERE title = '储能站攀爬翻越'`)
+  const id = (title) => sql(`SELECT id FROM events WHERE title = '${title}'`)
+  const look = async (p) => {
+    await expect(p.getByText('识别抓拍', { exact: true })).toBeVisible()
+    await expect.poll(() => p.locator('.ev-shots img').evaluate((x) => x.naturalWidth)).toBeGreaterThan(0)
+  }
+  await page.goto('/#/events/pending/' + id('储能站攀爬翻越'))
+  await look(page)
+  await checkPage(page)
+  await page.getByTitle('看大图').click()
+  const big = page.getByRole('dialog', { name: /储能站摄像机/ })
+  await expect(big.locator('i')).toHaveCSS('position', 'absolute')
+  await checkPage(page)
+  await big.getByRole('button', { name: '关闭', exact: true }).click()
+  await page.goto('/#/events/pending/' + id('没有抓拍图的事件'))
+  await expect(page.getByRole('heading', { name: '没有抓拍图的事件' })).toBeVisible()
+  await expect(page.getByText('识别抓拍', { exact: true })).toHaveCount(0)
+  expect(errors).toEqual([])
+
+  // 运维不能看智慧安防，派给自己的事件照样看得到图
+  const other = await (await browser.newContext()).newPage()
+  await enter(other, 'maintainer', '/#/events/pending/' + id('储能站攀爬翻越'))
+  await look(other)
+})

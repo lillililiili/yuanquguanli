@@ -91,10 +91,11 @@ final class Views {
     public final List<TimelineView> timelines;
     public final List<LinkageView> linkages;
     public final List<FileView> files;
+    public final List<SnapshotView> snapshots;
     public final List<Action> allowedActions;
 
     EventDetail(Event e, EventOrders.Brief order, AnalysisView analysis, List<TimelineView> timelines,
-        List<LinkageView> linkages, List<FileView> files, List<Action> allowedActions) {
+        List<LinkageView> linkages, List<FileView> files, List<SnapshotView> snapshots, List<Action> allowedActions) {
       super(e);
       buildingId = e.buildingId;
       floorId = e.floorId;
@@ -112,6 +113,7 @@ final class Views {
       this.timelines = timelines;
       this.linkages = linkages;
       this.files = files;
+      this.snapshots = snapshots;
       this.allowedActions = allowedActions;
     }
   }
@@ -133,6 +135,9 @@ final class Views {
       return new LinkageView(l.action, l.targetName, l.status, l.executedAt, l.failReason);
     }
   }
+
+  /** 识别抓拍图。box 是框的左、上、宽、高，占图的比例 0～1，没有为 null。 */
+  record SnapshotView(Long id, String url, String cameraName, OffsetDateTime capturedAt, List<BigDecimal> box) {}
 
   record Counts(Map<Status, Integer> byStatus, int total) {}
 

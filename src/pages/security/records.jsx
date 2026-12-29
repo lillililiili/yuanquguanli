@@ -6,6 +6,7 @@ import { DataTable, FilterBar, KeywordBox, Modal, useList, useSubmit } from '../
 import { dateTime, num, text } from '../../format'
 import { can, useSession } from '../../session'
 import { range, today, useData } from '../access/shared'
+import DetectedPhoto from './DetectedPhoto'
 
 const RESULTS = [
   ['PERSON', '人员'], ['VEHICLE', '车辆'], ['ABNORMAL', '异常事件'], ['INTRUSION', '周界入侵'], ['CLIMBING', '攀爬翻越'], ['OFF_DUTY', '人员离岗'],
@@ -74,7 +75,6 @@ export function RecordModal({ record, onChanged, onClose }) {
     toast('已复核', 'success')
     onChanged()
   })
-  const [left, top, width, height] = (r.box || []).map((x) => x * 100 + '%')
   return (
     <Modal title="识别记录" icon="ScanEye" width={r.snapshotUrl ? 760 : 520} onClose={onClose}
       foot={
@@ -85,10 +85,7 @@ export function RecordModal({ record, onChanged, onClose }) {
         </>
       }>
       {r.snapshotUrl && (
-        <div className="sec-photo">
-          <img src={r.snapshotUrl} alt={r.cameraName + '的抓拍'} />
-          {r.box && <i style={{ left, top, width, height }} />}
-        </div>
+        <div style={{ marginBottom: 14 }}><DetectedPhoto url={r.snapshotUrl} box={r.box} cameraName={r.cameraName} /></div>
       )}
       <div className="kv sec-kv">
         <span>时间</span><b>{dateTime(r.capturedAt)}</b>

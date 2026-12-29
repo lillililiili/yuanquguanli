@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import Icon from '../../components/Icon'
-import { Empty, Field, StatusTag, useSubmit } from '../../components/base'
+import { DetailModal, Empty, Field, StatusTag, useSubmit } from '../../components/base'
 import { chatStatus, draftAnalysis } from '../../api/ai'
 import { analyzeEvent } from '../../api/event'
 import { toast } from '../../bus'
 import { dateTime, num } from '../../format'
+import DetectedPhoto from '../security/DetectedPhoto'
 import { reading } from './parts'
 
 const RISKS = [['HIGH', '高'], ['MEDIUM', '中'], ['LOW', '低']]
@@ -31,9 +32,34 @@ export default function Analysis({ e, act }) {
           {e.threshold != null && <div><span>阈值</span><strong className="num ev-limit">{reading(e.threshold, e.unit)}</strong></div>}
         </div>
       )}
+      <Snapshots items={e.snapshots} />
       {editing ? <AnalysisForm e={e} act={act} onClose={a ? () => setEditing(false) : null} />
         : a ? <Result a={a} /> : <Empty text="还没有研判" />}
     </div>
+  )
+}
+
+/** 触发事件的识别抓拍图，点开看大图 */
+function Snapshots({ items }) {
+  const [open, setOpen] = useState(null)
+  if (!items.length) return null
+  return (
+    <>
+      <div className="ev-subhead"><Icon name="ScanEye" size={17} />识别抓拍</div>
+      <div className="ev-shots">
+        {items.map((s) => (
+          <button key={s.id} type="button" title="看大图" onClick={() => setOpen(s)}>
+            <DetectedPhoto {...s} />
+            <span className="ev-info">{s.cameraName} · {dateTime(s.capturedAt)}</span>
+          </button>
+        ))}
+      </div>
+      {open && (
+        <DetailModal title={`${open.cameraName} ${dateTime(open.capturedAt)}`} icon="ScanEye" onClose={() => setOpen(null)}>
+          <DetectedPhoto {...open} />
+        </DetailModal>
+      )}
+    </>
   )
 }
 

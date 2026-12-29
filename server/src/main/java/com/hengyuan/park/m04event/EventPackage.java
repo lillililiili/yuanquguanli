@@ -18,7 +18,7 @@ import java.util.zip.ZipOutputStream;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.HtmlUtils;
 
-/** 事件归档包：一份能直接打开、能打印的处置记录，加现场照片。 */
+/** 事件归档包：一份能直接打开、能打印的处置记录，加识别抓拍图和现场照片。 */
 @Component
 class EventPackage {
   private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -41,19 +41,33 @@ class EventPackage {
         zip.closeEntry();
         photos.add(name);
       }
+      List<String> snapshots = new ArrayList<>();
+      for (SnapshotView s : e.snapshots) {
+        byte[] body;
+        try (InputStream in = files.open(s.id())) {
+          body = in.readAllBytes();
+        }
+        String name = "识别抓拍/" + (snapshots.size() + 1) + (body[0] == (byte) 0x89 ? ".png" : body[0] == 'R' ? ".webp" : ".jpg");
+        zip.putNextEntry(new ZipEntry(name));
+        zip.write(body);
+        zip.closeEntry();
+        snapshots.add(name);
+      }
       zip.putNextEntry(new ZipEntry("处置记录.html"));
-      zip.write(page(e, photos).getBytes(StandardCharsets.UTF_8));
+      zip.write(page(e, photos, snapshots).getBytes(StandardCharsets.UTF_8));
       zip.closeEntry();
     }
   }
 
-  private static String page(EventDetail e, List<String> photos) {
+  private static String page(EventDetail e, List<String> photos, List<String> snapshots) {
     StringBuilder b = new StringBuilder("""
         <!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>%s</title><style>
         body{font:14px/1.7 "Microsoft YaHei",sans-serif;max-width:800px;margin:24px auto;color:#17303a}
         h1{font-size:22px}h2{font-size:16px;margin:22px 0 8px}table{width:100%%;border-collapse:collapse}
         td,th{border:1px solid #cfdcda;padding:6px 10px;text-align:left;vertical-align:top;white-space:pre-wrap}
         th{background:#f2f7f6;font-weight:500;width:110px}img{max-width:48%%;margin:4px}
+        figure{display:inline-block;width:48%%;margin:4px}figure div{position:relative}
+        figure img{display:block;width:100%%;max-width:none;margin:0}figure i{position:absolute;border:2px solid #ffc53d}
         </style></head><body>""".formatted(esc(e.eventNo + " " + e.title)));
     b.append("<h1>").append(esc(e.title)).append("</h1><table>");
     row(b, "事件编号", e.eventNo);
@@ -72,6 +86,16 @@ class EventPackage {
     row(b, "处置结果", e.handleResult);
     row(b, "复核意见", e.reviewComment);
     b.append("</table>");
+    if (!snapshots.isEmpty()) b.append("<h2>识别抓拍</h2>");
+    for (int i = 0; i < snapshots.size(); i++) {
+      SnapshotView s = e.snapshots.get(i);
+      b.append("<figure><div><img src=\"").append(esc(snapshots.get(i))).append("\" alt=\"\">");
+      if (s.box() != null) {
+        b.append("<i style=\"left:%s%%;top:%s%%;width:%s%%;height:%s%%\"></i>".formatted(
+            s.box().stream().map(x -> x.movePointRight(2).toPlainString()).toArray()));
+      }
+      b.append("</div><figcaption>").append(esc(s.cameraName())).append(" ").append(time(s.capturedAt())).append("</figcaption></figure>");
+    }
     AnalysisView a = e.analysis;
     if (a != null) {
       b.append("<h2>研判</h2><table>");

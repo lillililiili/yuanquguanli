@@ -35,9 +35,6 @@
 .sec-dialog .fbar > select { min-width: 0; }
 .sec-kv { gap: 9px 16px; }
 .sec-kv b { font-weight: 500; overflow-wrap: anywhere; }
-.sec-photo { position: relative; margin-bottom: 14px; }
-.sec-photo img { display: block; width: 100%; border-radius: 7px; }
-.sec-photo i { position: absolute; border: 2px solid #ffc53d; border-radius: 2px; }
 .sec-facts { flex-wrap: wrap; gap: 6px 22px; margin-top: 12px; font-size: 13px; }
 .sec-facts i { font-style: normal; color: var(--t3); margin-right: 8px; }
 .sec-shot { display: flex; align-items: center; gap: 8px; margin-right: auto; font-size: 13px; color: var(--sg-600); }
