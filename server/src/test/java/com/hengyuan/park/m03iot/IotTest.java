@@ -2,8 +2,15 @@ package com.hengyuan.park.m03iot;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.hengyuan.park.ApiTestBase;
+import com.hengyuan.park.common.api.BizException;
+import com.hengyuan.park.common.api.ErrorCode;
 import com.hengyuan.park.common.auth.Tokens;
 import com.hengyuan.park.common.contract.CommandFinished;
 import com.hengyuan.park.common.contract.DeviceControl;
@@ -12,10 +19,13 @@ import com.hengyuan.park.common.contract.PassageReceived;
 import com.hengyuan.park.common.contract.ReadingsReceived;
 import com.hengyuan.park.common.contract.RecognitionReceived;
 import com.hengyuan.park.common.contract.StrategySuggested;
+import com.hengyuan.park.common.file.FileService;
 import com.hivemq.client.mqtt.MqttGlobalPublishFilter;
 import com.hivemq.client.mqtt.datatypes.MqttQos;
 import com.hivemq.client.mqtt.mqtt5.Mqtt5AsyncClient;
 import com.hivemq.client.mqtt.mqtt5.Mqtt5Client;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -23,6 +33,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +41,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -143,6 +155,9 @@ class IotTest extends ApiTestBase {
     if (gateway != null) gateway.disconnect().get(5, TimeUnit.SECONDS);
     gateway = null;
     db.update("DELETE FROM device_commands");
+    for (String t : List.of("recognition_records", "camera_algorithms", "cameras")) db.update("DELETE FROM " + t);
+    db.update("DELETE FROM ai_algorithms WHERE code = 'IT-ALGO'");
+    db.update("DELETE FROM files WHERE file_name = 'IT-CAM-1.jpg'");
     for (String t : List.of("load_forecasts", "leave_forecasts", "peak_strategies")) db.update("DELETE FROM " + t);
     for (String t : List.of("point_latest", "point_readings", "point_hourly", "point_hours_dirty")) {
       db.update("DELETE FROM " + t + " WHERE point_id IN (SELECT p.id FROM device_points p JOIN devices d ON d.id = p.device_id WHERE d.asset_no LIKE 'IT-%')");
@@ -463,6 +478,55 @@ class IotTest extends ApiTestBase {
     RecognitionReceived r = (RecognitionReceived) heard.records.poll(5, TimeUnit.SECONDS);
     assertThat(r.confidencePct()).isEqualByComparingTo("91.5");
     assertThat(r.box()).hasSize(4);
+  }
+
+  // ———— 抓拍图 ————
+
+  static String jpeg(int size) throws Exception {
+    BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
+    var out = new ByteArrayOutputStream();
+    ImageIO.write(image, "jpg", out);
+    return Base64.getEncoder().encodeToString(out.toByteArray());
+  }
+
+  Map<String, Object> seen(String no, String snapshot) {
+    return Map.of("recordNo", no, "cameraChannelNo", "IT-CAM-1", "algorithmCode", "IT-ALGO", "resultCode", "PERSON", "capturedAt",
+        now().toString(), "snapshot", snapshot);
+  }
+
+  @Test
+  void 抓拍图存好挂到摄像机_坏的太大的只收记录_重发不多存() throws Exception {
+    long camera = db.queryForObject("INSERT INTO cameras (device_id, channel_no) VALUES (?, 'IT-CAM-1') RETURNING id", Long.class,
+        device("IT-CAM-1", "CAMERA", "SECURITY", false));
+    long algorithm = db.queryForObject("INSERT INTO ai_algorithms (code, name, threshold, enabled) VALUES ('IT-ALGO', '测试算法', 0.8, true) "
+        + "RETURNING id", Long.class);
+    db.update("INSERT INTO camera_algorithms (camera_id, algorithm_id) VALUES (?, ?)", camera, algorithm);
+    String good = jpeg(64);
+    byte[] big = Arrays.copyOf(Base64.getDecoder().decode(good), Snapshots.MAX_BYTES + 1);
+    publish("GW-T1", "recognitions", Map.of("items", List.of(seen("ok", good))));
+    publish("GW-T1", "recognitions", Map.of("items", List.of(seen("ok", good), seen("不是base64", "%%%"),
+        seen("不是图", Base64.getEncoder().encodeToString("你好".getBytes())), seen("截断", good.substring(0, 40)))));
+    publish("GW-T1", "recognitions", Map.of("items", List.of(seen("太大", Base64.getEncoder().encodeToString(big)))));
+
+    await(() -> count("recognition_records") == 5);
+    assertThat(db.queryForList("SELECT source_record_no FROM recognition_records WHERE snapshot_file_id IS NOT NULL", String.class))
+        .containsExactly("GW-T1:ok");
+    Map<String, Object> f = db.queryForMap("SELECT * FROM files WHERE file_name = 'IT-CAM-1.jpg'"); // 只有一份
+    assertThat(f.get("biz_type")).isEqualTo("camera_snapshot");
+    assertThat(f.get("biz_id")).isEqualTo(camera);
+    assertThat(f.get("uploaded_by")).isNull();
+    assertThat(boss().raw("GET", "/files/" + f.get("id"), null).body()).isEqualTo(Base64.getDecoder().decode(good));
+  }
+
+  @Test
+  void 存储没响应时识别记录照收_先歇一会儿再存图() throws Exception {
+    FileService broken = mock(FileService.class);
+    when(broken.save(any(), any(), any(), any(), any(), any())).thenThrow(new BizException(ErrorCode.UPSTREAM_DOWN, "附件存储没有响应"));
+    Snapshots s = new Snapshots(broken, (source, no) -> false);
+    JsonNode image = JSON.readTree(JSON.writeValueAsString(jpeg(8)));
+    assertThat(s.save("GW-T1", "1", "CH", now(), image)).isNull();
+    assertThat(s.save("GW-T1", "2", "CH", now(), image)).isNull();
+    verify(broken, times(1)).save(any(), any(), any(), any(), any(), any());
   }
 
   // ———— 算法服务的预测和削峰方案 ————

@@ -2,6 +2,7 @@
 // 用法见 README.md
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
 import mqtt from 'mqtt'
@@ -9,6 +10,7 @@ import { electric, initialDevice, nextPass, noise, Storage, valueOf, warm } from
 
 const MIN = 60_000
 const CHUNK = 400
+const SNAPSHOT = readFileSync(new URL('./snapshot.jpg', import.meta.url)).toString('base64') // 画出来的，不是真监控
 const QUARTER = 15 * MIN
 const DAY = 24 * 60 * MIN
 
@@ -129,7 +131,7 @@ export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = '
     await passage({ gateCode: gate.code, direction: p.direction, subjectType: x.plate_no ? 'VEHICLE' : 'PERSON', method: x.plate_no ? 'PLATE' : Math.random() < 0.7 ? 'FACE' : 'CARD', result: 'PASSED', personNo: x.person_no, plateNo: x.plate_no })
   }
   const passage = (p) => publish(p.subjectType === 'VEHICLE' ? 'GW-PARKING' : 'GW-ACCESS', 'passages', { messageNo: randomUUID(), items: [{ recordNo: randomUUID(), passedAt: iso(Date.now()), ...p }] })
-  const recognition = (r) => publish('GW-SECURITY', 'recognitions', { messageNo: randomUUID(), items: [{ recordNo: randomUUID(), capturedAt: iso(Date.now()), ...r }] })
+  const recognition = (r) => publish('GW-SECURITY', 'recognitions', { messageNo: randomUUID(), items: [{ recordNo: randomUUID(), capturedAt: iso(Date.now()), box: [0.44, 0.36, 0.12, 0.42], snapshot: SNAPSHOT, ...r }] })
 
   /** 摄像机认出一个人或一辆车，都是正常结果 */
   async function see() {

@@ -65,7 +65,7 @@ class SignalReceiver {
     if (!algorithm.enabled() || !mapper.assigned(camera.id(), algorithm.id())) return;
 
     NewRecognition r = new NewRecognition();
-    r.recordNo = signalNo(e.source() + ":" + e.recordNo());
+    r.recordNo = recordNo(e.source(), e.recordNo());
     r.cameraId = camera.id();
     r.algorithmId = algorithm.id();
     r.cameraName = camera.name();
@@ -104,7 +104,9 @@ class SignalReceiver {
     return ratio.movePointRight(2).setScale(1, RoundingMode.HALF_UP) + "%";
   }
 
-  private static String signalNo(String s) {
+  /** 存在 recognition_records.source_record_no 里的编号。 */
+  static String recordNo(String source, String no) {
+    String s = source + ":" + no;
     return s.length() > 80 ? Tokens.sha256(s) : s;
   }
 
