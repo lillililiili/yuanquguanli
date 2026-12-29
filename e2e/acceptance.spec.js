@@ -264,7 +264,11 @@ test('A6 A12 改了人、部门和阈值，旧事件旧工单不变；补传的�
   } finally {
     await gateway.endAsync()
     await sim.stop()
-    sql('DELETE FROM point_latest; DELETE FROM device_states')
+    await new Promise((r) => setTimeout(r, 2000)) // 等后端把收到的消息存完，再清掉模拟器留下的数
+    sql(`TRUNCATE point_latest, device_states, point_readings, point_hourly, point_hours_dirty,
+        energy_hourly, energy_daily, power_minutely, power_quality_records, transformer_hourly;
+      UPDATE power_point_maps SET last_value = NULL, last_text = NULL, last_quality = NULL, last_collected_at = NULL;
+      UPDATE gateways SET online = false, last_seen_at = NULL`)
   }
 })
 
@@ -342,6 +346,7 @@ test('A9 断网时提交，连上再点，只有一条；后端存了但没等�
 test('A11 在第二个页签查询、清空、出错重试，不跳回第一个页签', async ({ browser }) => {
   const page = await enter(browser, 'dispatcher', '/#/events')
   await page.getByRole('button', { name: '历史', exact: true }).click()
+  await expect(page.getByText('还没有归档的事件')).toBeVisible() // 两个页签的搜索框一样，等切过去再填
   await page.getByPlaceholder('标题 / 位置 / 编号').fill('查不到的')
   await expect(page.getByText('没有找到')).toBeVisible()
   await page.route('**/api/v1/events?*', (r) => r.abort())
@@ -387,7 +392,7 @@ test('A13 20 个人同时用，一半查一半交，都成功，条数对得上'
   took.sort((a, b) => a - b)
   console.log(`A13 共 ${took.length} 次，95% 在 ${took[Math.floor(took.length * 0.95)]} 毫秒内，最慢 ${took.at(-1)} 毫秒`)
   await Promise.all(people.map((p) => p.http.dispose()))
-  sql(`UPDATE users SET status = 'DISABLED' WHERE username LIKE 'acc__'`)
+  sql(`UPDATE users SET status = 'DISABLED', deleted_at = now() WHERE username LIKE 'acc__'`) // 有操作日志，不能真删；留着会把用户列表挤到第二页
 })
 
 test('A14 供配电只能看：页面没有分合闸，接口清单里没有，发指令也被拒', async ({ browser }) => {
