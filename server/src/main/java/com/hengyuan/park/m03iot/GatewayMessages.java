@@ -21,15 +21,17 @@ class GatewayMessages {
   private final ReadingIngest ingest;
   private final CommandService commands;
   private final ThirdPartyRecords records;
+  private final ModelResults models;
   private final IotMapper mapper;
   private final JsonMapper json;
 
-  GatewayMessages(GatewayMapper gateways, ReadingIngest ingest, CommandService commands, ThirdPartyRecords records,
+  GatewayMessages(GatewayMapper gateways, ReadingIngest ingest, CommandService commands, ThirdPartyRecords records, ModelResults models,
       IotMapper mapper, JsonMapper json) {
     this.gateways = gateways;
     this.ingest = ingest;
     this.commands = commands;
     this.records = records;
+    this.models = models;
     this.mapper = mapper;
     this.json = json;
   }
@@ -50,6 +52,8 @@ class GatewayMessages {
             m.path("message").asString(null));
         case "passages" -> records.passages(g.code, m.path("items"));
         case "recognitions" -> records.recognitions(g.code, m.path("items"));
+        case "forecasts" -> models.forecasts(g.code, m.path("items"));
+        case "strategies" -> models.strategies(g.code, m.path("items"));
         default -> log.warn("不认识的主题：{}", topic);
       }
       return true;

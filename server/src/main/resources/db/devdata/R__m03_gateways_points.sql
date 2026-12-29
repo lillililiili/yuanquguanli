@@ -4,6 +4,10 @@ INSERT INTO gateways (code, name, subsystem_id, secret_hash)
 SELECT 'GW-' || s.code, s.name || '网关', s.id, encode(sha256('Park-dev-gateway'), 'hex')
 FROM subsystems s
 ON CONFLICT DO NOTHING;
+-- 算法服务也按网关接入，下面不挂设备
+INSERT INTO gateways (code, name, subsystem_id, secret_hash)
+SELECT 'GW-MODEL', '算法服务', id, encode(sha256('Park-dev-gateway'), 'hex') FROM subsystems WHERE code = 'ENERGY'
+ON CONFLICT DO NOTHING;
 
 -- 接线图是按旧原型画的，真的接线图等 docs/01 的 Q01。
 INSERT INTO devices (asset_no, point_code, name, category, subsystem_id, building_id, floor_id, room_id, is_key, controllable)
@@ -108,7 +112,7 @@ WHERE p.device_id = d.id AND p.code = v.code AND p.normal_max IS NULL;
 
 -- 地址就用“点位编号.测点”，归本子系统的网关
 UPDATE device_points p SET gateway_id = g.id, source_address = d.point_code || '.' || p.code
-FROM devices d JOIN gateways g ON g.subsystem_id = d.subsystem_id AND g.deleted_at IS NULL
+FROM devices d JOIN gateways g ON g.subsystem_id = d.subsystem_id AND g.deleted_at IS NULL AND g.code <> 'GW-MODEL'
 WHERE p.device_id = d.id AND p.gateway_id IS NULL AND d.point_code IS NOT NULL;
 
 -- 门禁能远程开门；已经建好的开发库也改过来
