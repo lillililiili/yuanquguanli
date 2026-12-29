@@ -32,7 +32,7 @@ cd server
 - `npm run check`：查旧迁移脚本、密钥、套话和没人用的文件，Windows 可以双击 `提交前检查.cmd`
 - 在 `server/` 下 `./mvnw verify`：后端测试和打包
 
-正式环境要设的变量见 `server/src/main/resources/application.yml`。
+正式环境怎么装、要设什么，见 `docs/06_部署说明.md`。
 
 ## 两张园区图
 

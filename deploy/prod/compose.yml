@@ -1,0 +1,156 @@
+# 正式环境。密码都在同目录的 .env 里，由 install.sh 生成，不进仓库。
+# 对外只开：80、443（网页）、8883（设备网关，加密）。1883 默认只有本机能连。
+name: ${COMPOSE_PROJECT_NAME:-park}
+
+x-common: &common
+  restart: unless-stopped
+  pull_policy: never
+  logging: { driver: json-file, options: { max-size: 20m, max-file: "5" } }
+
+services:
+  web: # 网页，也是唯一的对外入口
+    <<: *common
+    image: park-web:${PARK_VERSION:?}
+    environment:
+      PARK_HTTPS_PORT: ${PARK_HTTPS_PORT:-443}
+    ports:
+      - "${PARK_HTTP_PORT:-80}:80"
+      - "${PARK_HTTPS_PORT:-443}:443"
+    volumes: ["./certs:/etc/nginx/certs:ro,z"]
+    networks: [outer]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  server: # 后端
+    <<: *common
+    image: park-server:${PARK_VERSION:?}
+    environment:
+      TZ: Asia/Shanghai
+      JAVA_OPTS: ${PARK_JAVA_OPTS:--Xmx2g}
+      PARK_DB_URL: jdbc:postgresql://postgres:5432/park
+      PARK_DB_USER: park
+      PARK_DB_PASSWORD: ${PARK_DB_PASSWORD:?}
+      PARK_REDIS_URL: redis://:${PARK_REDIS_PASSWORD:?}@redis:6379
+      PARK_S3_ENDPOINT: http://storage:9000
+      PARK_S3_ACCESS_KEY: park
+      PARK_S3_SECRET_KEY: ${PARK_S3_SECRET_KEY:?}
+      PARK_MQTT_URL: mqtt://emqx:1883
+      PARK_MQTT_USER: park-server
+      PARK_MQTT_PASSWORD: ${PARK_MQTT_PASSWORD:?}
+      PARK_VIDEO_API_URL: http://zlmediakit:80
+      PARK_VIDEO_SECRET: ${PARK_VIDEO_SECRET:?}
+      PARK_VIDEO_PUBLIC_URL: wss://${PARK_HOST:?}:${PARK_HTTPS_PORT:-443}
+      PARK_MODEL_KEY_SECRET: ${PARK_MODEL_KEY_SECRET:?}
+      PARK_ADMIN_PASSWORD: ${PARK_ADMIN_PASSWORD:-}
+      PARK_FORWARD_HEADERS: native
+      # 各模块的建表脚本编号不一定按发版先后排，升级时允许补跑较早的
+      SPRING_FLYWAY_OUT_OF_ORDER: "true"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      storage: { condition: service_healthy }
+      emqx: { condition: service_healthy }
+    networks: [inner, outer] # 连模型服务和视频服务要走 outer
+    stop_grace_period: 40s
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-m", "4", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 180s
+
+  postgres:
+    <<: *common
+    image: postgres:17
+    command: postgres -c shared_buffers=512MB -c effective_cache_size=2GB
+    shm_size: 256m
+    environment:
+      POSTGRES_DB: park
+      POSTGRES_USER: park
+      POSTGRES_PASSWORD: ${PARK_DB_PASSWORD:?}
+      TZ: Asia/Shanghai
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [inner]
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U park -d park"]
+      interval: 5s
+      retries: 30
+
+  redis:
+    <<: *common
+    image: redis:8-alpine
+    environment:
+      REDIS_PASSWORD: ${PARK_REDIS_PASSWORD:?}
+      REDISCLI_AUTH: ${PARK_REDIS_PASSWORD:?}
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --appendonly yes"]
+    volumes: [redis:/data]
+    networks: [inner]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      retries: 30
+
+  storage: # 照片和附件，S3 接口
+    <<: *common
+    image: chrislusf/seaweedfs:4.59
+    # 只有一台，启动选主、停止时都不用等别的机器
+    command: >-
+      server -dir=/data -ip=storage -ip.bind=0.0.0.0
+      -master.electionTimeout=2s -master.heartbeatInterval=200ms -volume.preStopSeconds=1 -s3.preStopSeconds=0
+      -s3 -s3.port=9000 -s3.config=/etc/seaweedfs/s3.json
+    stop_grace_period: 60s # 让它把数据写完再停
+    volumes:
+      - objects:/data
+      - ./storage:/etc/seaweedfs:ro,z
+    networks: [inner]
+    healthcheck:
+      # 接口通了不等于能存，要能分到存储位置才算好
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/healthz && curl -sS http://127.0.0.1:9333/dir/assign | grep -q fid"]
+      interval: 5s
+      retries: 30
+
+  emqx: # 设备消息
+    <<: *common
+    image: emqx/emqx:5.8.6
+    environment:
+      EMQX_NODE__COOKIE: ${PARK_EMQX_COOKIE:?}
+      EMQX_NODE_NAME: emqx@127.0.0.1
+      EMQX_DASHBOARD__DEFAULT_PASSWORD: ${PARK_EMQX_COOKIE:?}
+    ports:
+      - "${PARK_MQTTS_PORT:-8883}:8883"
+      # 网关不支持加密连接时，在 .env 里把它改成“设备网段那块网卡的地址:1883”
+      - "${PARK_MQTT_PLAIN:-127.0.0.1:1883}:1883"
+    volumes:
+      - emqx:/opt/emqx/data
+      - ./emqx/emqx.conf:/opt/emqx/etc/emqx.conf:ro,z
+      - ./certs:/opt/emqx/etc/park-certs:ro,z
+    networks: [outer]
+    healthcheck:
+      test: ["CMD", "emqx", "ctl", "status"]
+      interval: 10s
+      timeout: 15s
+      retries: 12
+
+  zlmediakit: # 视频转流。554、1935 不对外开
+    <<: *common
+    image: park-zlmediakit:1616734c
+    volumes: ["./zlm:/opt/media/conf:ro,z"]
+    networks: [outer]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -m 3 -o /dev/null http://127.0.0.1:80/"]
+      interval: 10s
+      retries: 6
+
+networks:
+  inner: { internal: true }
+  outer: {}
+
+volumes:
+  pgdata:
+  redis:
+  objects:
+  emqx:
