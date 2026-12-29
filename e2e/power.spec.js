@@ -135,6 +135,20 @@ test('接口断开能重试', async ({ page }) => {
   await expect(page.getByRole('img', { name: '一次主接线图' })).toBeVisible()
 })
 
+test('接线图取不到时，电能质量也报错，能重试', async ({ page }) => {
+  watch(page)
+  feed()
+  await page.route('**/api/v1/power/topology', (r) => r.abort())
+  await page.goto('/#/power')
+  await login(page, 'dispatcher', DEV_PASSWORD)
+  const quality = page.locator('.card', { hasText: '电能质量' })
+  await expect(quality.getByText('连不上服务器，请检查网络后重试')).toBeVisible()
+  await expect(quality.getByText('暂无数据')).toHaveCount(0)
+  await page.unroute('**/api/v1/power/topology')
+  await quality.getByRole('button', { name: '重试' }).click()
+  await expect(quality.getByText('电压偏差')).toBeVisible()
+})
+
 test('领导只能看，安保看不到供配电', async ({ page }) => {
   const errors = watch(page)
   await open(page, 'leader')

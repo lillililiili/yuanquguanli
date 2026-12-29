@@ -112,11 +112,11 @@ test('A1 A2 A3 登记、派单、手机处置、复核退回再交、归档，�
   await phone.getByLabel(/^处置结果/).fill('换了垫片')
   await phone.getByLabel('从相册选').setInputFiles([PNG])
   await phone.getByRole('button', { name: '提交结果' }).click()
-  await expect(phone.getByRole('button', { name: '提交结果' })).toHaveCount(0)
+  await expect(phone.locator('.mo-detail .tag').first()).toHaveText('待复核')
 
   await expect(head).toContainText('待复核') // 调度的页面没刷新
   await expect(duty.getByText('换了垫片').first()).toBeVisible()
-  await expect(duty.locator('.ev-photos img').first()).toBeVisible()
+  await expect(duty.locator('.ev-photos img')).toHaveCount(1) // 复核时照片只放一处
   await duty.getByLabel(/^复核意见/).fill('还在渗水')
   await duty.getByRole('button', { name: '退回重做' }).click()
   await expect(head).toContainText('处置中')
@@ -129,6 +129,7 @@ test('A1 A2 A3 登记、派单、手机处置、复核退回再交、归档，�
   await duty.getByRole('button', { name: '复核通过' }).click()
   await duty.getByRole('button', { name: '归档，之后不能再改' }).click()
   await expect(head).toContainText('已归档')
+  await expect(duty.locator('.ev-history .ev-photos img')).toHaveCount(1)
 
   // 三个人看到的单号、状态、负责人一样
   await leader.goto('/#/ops/orders')
@@ -305,8 +306,8 @@ test('A8 列表、统计、导出条数一样，负数能求和，空值是空�
   const page = await enter(browser, 'leader')
   await page.getByRole('button', { name: '能源', exact: true }).click()
   await expect(page.getByText('共 35 条')).toBeVisible()
-  const cards = await page.getByLabel('各环节事件数').innerText()
-  expect([...cards.matchAll(/\d+/g)].reduce((s, [n]) => s + +n, 0)).toBe(35)
+  const cards = async () => [...(await page.getByLabel('各环节事件数').innerText()).matchAll(/\d+/g)].reduce((s, [n]) => s + +n, 0)
+  await expect.poll(cards).toBe(35) // 统计和列表是两个请求，到得有先后
   expect((await ok(page, 'GET', '/events/counts?scope=OPEN&category=ENERGY')).total).toBe(35)
   const download = page.waitForEvent('download')
   await page.evaluate(() => { const a = document.createElement('a'); a.href = '/api/v1/events/export?scope=OPEN&category=ENERGY'; a.click() }) // 待处理页没有导出按钮，直接取同一条件

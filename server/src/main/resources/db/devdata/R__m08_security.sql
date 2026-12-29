@@ -1,16 +1,7 @@
--- 开发和测试用的识别算法、摄像机分配、周界防区。真实的算法和防区清单等对方给（docs/01 的 Q06、Q07）。
+-- 开发和测试用：启用识别算法、摄像机分配、周界防区。真实的算法和防区清单等对方给（docs/01 的 Q06、Q07）。
 -- 摄像机不用写在这里：台账里类别是摄像机的设备会自动登记，见 CameraRegistry。
 -- 改了这个文件，下次启动会重新执行，所以每条都要能重复执行。
-INSERT INTO ai_algorithms (code, name, threshold, enabled) VALUES
-  ('ABNORMAL','异常事件识别',0.80,true),
-  ('PERIMETER','周界入侵、攀爬',0.85,true),
-  ('FIRE_LANE','消防通道占用',0.85,true),
-  ('SMOKE_FIRE','烟火识别',0.80,true),
-  ('ON_DUTY','人员离岗、睡岗',0.85,true),
-  ('CROWD','人员聚集、尾随',0.85,true),
-  ('PROTECTION','未戴安全帽、口罩',0.85,true),
-  ('EBIKE','电动车进电梯',0.85,true)
-ON CONFLICT DO NOTHING;
+UPDATE ai_algorithms SET enabled = true WHERE updated_by IS NULL AND NOT enabled;
 
 INSERT INTO cameras (device_id, channel_no)
 SELECT device_id, coalesce(point_code, asset_no) FROM v_device_state WHERE category = 'CAMERA'

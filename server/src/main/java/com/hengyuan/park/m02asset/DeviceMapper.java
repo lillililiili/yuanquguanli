@@ -47,13 +47,13 @@ interface DeviceMapper extends BaseMapper<Device> {
   record DeviceRow(Long id, String assetNo, String pointCode, String name, DeviceCategory category, String model,
       String subsystemCode, String subsystemName, Long buildingId, String buildingName, Long floorId, String floorName,
       Long roomId, String roomName, Boolean isKey, Boolean controllable, DisplayStatus displayStatus,
-      BigDecimal healthScore, LocalDate commissionedOn, OffsetDateTime lastMaintainedAt) {}
+      BigDecimal healthScore, LocalDate commissionedOn, OffsetDateTime lastMaintainedAt, String manufacturer, String serialNo) {}
 
   String ROW = """
       SELECT v.device_id AS id, v.asset_no, v.point_code, v.name, v.category, d.model, v.subsystem_code,
         s.name AS subsystem_name, v.building_id, v.building_name, v.floor_id, v.floor_name, v.room_id, v.room_name,
         v.is_key, v.controllable, v.display_status, d.health_score, d.commissioned_on,
-        m.last_maintained_at
+        m.last_maintained_at, d.manufacturer, d.serial_no
       FROM v_device_state v JOIN devices d ON d.id = v.device_id JOIN subsystems s ON s.id = v.subsystem_id
         LEFT JOIN v_device_maintenance m ON m.device_id = v.device_id
       """;

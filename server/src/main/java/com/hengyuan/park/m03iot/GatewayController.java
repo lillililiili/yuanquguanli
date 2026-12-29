@@ -86,7 +86,8 @@ class GatewayController {
     if (!service.secretMatches(q.username(), q.password())) return Map.of("result", "deny");
     String own = mqtt.topicPrefix() + "/" + q.username() + "/";
     return allow(rule("publish", own + "readings"), rule("publish", own + "acks"), rule("publish", own + "passages"),
-        rule("publish", own + "recognitions"), rule("subscribe", own + "commands"));
+        rule("publish", own + "recognitions"), rule("publish", own + "forecasts"),
+        rule("publish", own + "strategies"), rule("subscribe", own + "commands"));
   }
 
   private static boolean same(String a, String b) {

@@ -27,6 +27,12 @@ public final class ExcelExporter {
 
   private ExcelExporter() {}
 
+  public static void header(HttpServletResponse res, String name) {
+    res.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition",
+        "attachment; filename*=UTF-8''" + URLEncoder.encode(name + ".xlsx", StandardCharsets.UTF_8).replace("+", "%20"));
+  }
+
   /** @param pageLoader 给页码（从 1 开始），返回这一页 */
   public static <T> void write(HttpServletResponse res, String name, List<Column<T>> columns,
       IntFunction<PageResult<T>> pageLoader) throws IOException {
@@ -41,9 +47,7 @@ public final class ExcelExporter {
       rows.addAll(page.items());
     }
 
-    res.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    res.setHeader("Content-Disposition",
-        "attachment; filename*=UTF-8''" + URLEncoder.encode(name + ".xlsx", StandardCharsets.UTF_8).replace("+", "%20"));
+    header(res, name);
     try (Workbook book = new Workbook(res.getOutputStream(), "Park", "1.0")) {
       Worksheet sheet = book.newWorksheet(name);
       sheet.freezePane(0, 1);

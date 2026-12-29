@@ -5,10 +5,12 @@ import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
 import mqtt from 'mqtt'
-import { electric, initialDevice, Storage, valueOf, warm } from './model.mjs'
+import { electric, initialDevice, nextPass, noise, Storage, valueOf, warm } from './model.mjs'
 
 const MIN = 60_000
 const CHUNK = 400
+const QUARTER = 15 * MIN
+const DAY = 24 * 60 * MIN
 
 function rows(database, text) {
   const out = execFileSync(
@@ -24,10 +26,11 @@ const round = (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)
 
 /**
  * @param history 启动时补发过去几小时的数据
+ * @param models 扮演算法服务，每 10 分钟报一次负荷预测和离园预测，超上限再报一个削峰方案
  * @param passages 有出入口和人员档案时，每半分钟造一条过闸记录和一条识别结果
  * @returns 可以在测试里直接控制的对象，方法和网页接口一样
  */
-export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = 'park', database = 'park', port = 8090, history = 0, passages = false, log = () => {} } = {}) {
+export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = 'park', database = 'park', port = 8090, history = 0, passages = false, models = false, log = () => {} } = {}) {
   const points = rows(database, `SELECT g.code AS gateway, p.source_address AS address, p.code, d.point_code, d.category
     FROM device_points p JOIN devices d ON d.id = p.device_id JOIN gateways g ON g.id = p.gateway_id
     WHERE p.deleted_at IS NULL AND d.deleted_at IS NULL AND g.deleted_at IS NULL AND p.source_address IS NOT NULL ORDER BY p.id`)
@@ -114,17 +117,16 @@ export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = '
   // ———— 过闸 ————
   const inside = new Set()
   async function pass() {
-    const gates = rows(database, 'SELECT code, type FROM gates WHERE deleted_at IS NULL')
+    const gates = rows(database, 'SELECT code, name, type FROM gates WHERE deleted_at IS NULL')
     const people = rows(database, 'SELECT person_no FROM people WHERE deleted_at IS NULL')
     const vehicles = rows(database, 'SELECT plate_no FROM vehicles WHERE deleted_at IS NULL')
     const gate = gates[Math.floor(Math.random() * gates.length)]
-    const who = gate && (gate.type === 'VEHICLE' ? vehicles : people)
-    if (!who?.length) return
-    const x = who[Math.floor(Math.random() * who.length)]
-    const id = x.plate_no || x.person_no
-    const out = inside.delete(id)
-    if (!out) inside.add(id)
-    await passage({ gateCode: gate.code, direction: out ? 'OUT' : 'IN', subjectType: x.plate_no ? 'VEHICLE' : 'PERSON', method: x.plate_no ? 'PLATE' : Math.random() < 0.7 ? 'FACE' : 'CARD', result: 'PASSED', personNo: x.person_no, plateNo: x.plate_no })
+    if (!gate) return
+    const who = gate.type === 'VEHICLE' ? vehicles : people
+    const p = nextPass(gate, who.map((x) => x.plate_no || x.person_no), inside)
+    if (!p) return
+    const x = who.find((x) => (x.plate_no || x.person_no) === p.id)
+    await passage({ gateCode: gate.code, direction: p.direction, subjectType: x.plate_no ? 'VEHICLE' : 'PERSON', method: x.plate_no ? 'PLATE' : Math.random() < 0.7 ? 'FACE' : 'CARD', result: 'PASSED', personNo: x.person_no, plateNo: x.plate_no })
   }
   const passage = (p) => publish(p.subjectType === 'VEHICLE' ? 'GW-PARKING' : 'GW-ACCESS', 'passages', { messageNo: randomUUID(), items: [{ recordNo: randomUUID(), passedAt: iso(Date.now()), ...p }] })
   const recognition = (r) => publish('GW-SECURITY', 'recognitions', { messageNo: randomUUID(), items: [{ recordNo: randomUUID(), capturedAt: iso(Date.now()), ...r }] })
@@ -134,6 +136,49 @@ export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = '
     const cams = points.filter((p) => p.code === 'video_online' && !silent.has(p.point_code))
     const cam = cams[Math.floor(Math.random() * cams.length)]
     if (cam) await recognition({ cameraChannelNo: cam.point_code, algorithmCode: 'ABNORMAL', resultCode: Math.random() < 0.8 ? 'PERSON' : 'VEHICLE', confidencePct: 85 + Math.floor(Math.random() * 14) })
+  }
+
+  // ———— 算法服务 ————
+  const model = (topic, item) => publish('GW-MODEL', topic, { messageNo: randomUUID(), items: [{ modelName: '模拟器', ...item }] })
+
+  /** 往后 24 小时的负荷和离园，都照前一天同时刻的数上下浮动一点 */
+  async function forecast(now = Date.now()) {
+    const batchNo = randomUUID()
+    const generatedAt = iso(now)
+    const near = (name, t, v) => v * (0.97 + 0.06 * noise(name, Math.floor(t / MIN)))
+    const start = Math.floor(now / QUARTER) * QUARTER
+    const load = Array.from({ length: 96 }, (_, i) => start + i * QUARTER).map((t) => ({ t, kw: round(near('load', t, electric(t - DAY, storage).load)) }))
+    await model('forecasts', { batchNo, kind: 'LOAD', generatedAt, points: load.map(({ t, kw }) => ({ time: iso(t), value: kw })) })
+    for (const [kind, subject] of [['PEOPLE_LEAVE', 'PERSON'], ['CAR_LEAVE', 'VEHICLE']]) {
+      const past = rows(database, `SELECT extract(epoch FROM hour_start) * 1000 AS t, sum(out_count)::int AS n FROM access_hourly
+        WHERE subject_type = '${subject}' AND hour_start >= date_trunc('hour', now()) - interval '1 day' AND hour_start < date_trunc('hour', now())
+        GROUP BY hour_start ORDER BY hour_start`)
+      if (past.length) await model('forecasts', { batchNo, kind, generatedAt, points: past.map(({ t, n }) => ({ time: iso(t + DAY), value: Math.round(near(kind, t, n)) })) })
+      else log(`过去一天没有${subject === 'PERSON' ? '人员' : '车辆'}过闸，离园预测不报`)
+    }
+    await suggest(load)
+  }
+
+  /** 从预计超上限的时候起，把开着的 5 台空调各调 2 ℃。一天只报一个 */
+  async function suggest(load) {
+    const limit = rows(database, 'SELECT limit_kw FROM load_limits WHERE valid_from <= now() ORDER BY valid_from DESC LIMIT 1')[0]?.limit_kw
+    const first = load.findIndex((p) => limit != null && p.kw > limit)
+    if (first < 0) return
+    let last = first
+    const day = (p) => iso(p.t + 8 * 60 * MIN).slice(0, 10) // 北京时间的日期，方案不跨天
+    while (load[last + 1]?.kw > limit && day(load[last + 1]) === day(load[first])) last++
+    const over = load.slice(first, last + 1)
+    const usable = points.filter((p) => p.code === 'set_temp_c' && devices.get(p.point_code).on && !silent.has(p.point_code)).slice(0, 5)
+    if (!usable.length) return
+    const actions = usable.map(({ point_code: pointCode }) => {
+      const d = devices.get(pointCode)
+      const tempC = Math.min(30, Math.max(16, d.set + (d.mode === 'COOL' ? 2 : -2)))
+      return { pointCode, command: 'SET_TEMP', params: { tempC }, action: `温度设定调到 ${tempC} ℃`, cutKw: 0.5 }
+    })
+    await model('strategies', {
+      strategyNo: 'SIM-' + day(over[0]), title: '空调调 2 ℃', startAt: iso(over[0].t), endAt: iso(over.at(-1).t + QUARTER),
+      forecastPeakKw: Math.max(...over.map((p) => p.kw)), expectedCutKw: actions.length * 0.5, actions,
+    })
   }
 
   /** 补发过去的数据：供配电和电表每分钟一条，其他每半小时一条。攒成大包发，免得消息太多把队列挤满 */
@@ -160,6 +205,7 @@ export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = '
     storage,
     passage,
     recognition,
+    forecast,
     /** 把一个测点固定成某个值。value 传 null 表示测不到，传 undefined 恢复 */
     async set(address, value) {
       const p = points.find((x) => x.address === address)
@@ -193,6 +239,7 @@ export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = '
     '/passage': passage,
     '/recognition': recognition,
     '/tick': () => tick(),
+    '/forecast': () => forecast(),
   }
   const server = port === null ? null : createServer(async (req, res) => {
     const reply = (code, body) => res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(body))
@@ -220,6 +267,11 @@ export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = '
     timers.push(setInterval(() => see().catch((e) => log('识别出错：' + e.message)), 30_000))
   }
   if (history) await sendHistory(history)
+  if (models) {
+    const run = () => forecast().catch((e) => log('预测出错：' + e.message))
+    await run()
+    timers.push(setInterval(run, 10 * MIN))
+  }
   return control
 }
 
@@ -233,6 +285,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     port: +arg('port', 8090),
     history: +arg('history', 0),
     passages: true,
+    models: process.argv.includes('--models'),
     log,
   })
   log(`在跑：${s.points.length} 个测点，每分钟一次。控制口 http://127.0.0.1:${arg('port', 8090)}`)

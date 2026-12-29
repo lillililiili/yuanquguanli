@@ -91,7 +91,7 @@ export default function Power() {
       </div>
       <div className="pw-bottom">
         <Curve />
-        <Quality meters={topology.data && nodes.filter((n) => n.type === 'METER')} />
+        <Quality topology={topology} />
       </div>
       {picked && <NodeDetail node={picked} live={now.find((r) => r.nodeId === picked.id)} onClose={() => setPicked(null)} />}
     </div>
@@ -156,7 +156,8 @@ function limits(q, level) {
   ]
 }
 
-function Quality({ meters }) {
+function Quality({ topology }) {
+  const meters = topology.data?.nodes.filter((n) => n.type === 'METER')
   const [chosen, setChosen] = useState(null)
   const meter = meters?.find((m) => m.id === chosen) || meters?.[0]
   const { data, error, reload } = useLoad(() => (meter ? powerQuality(meter.id) : Promise.resolve(null)), [meter?.id])
@@ -165,7 +166,8 @@ function Quality({ meters }) {
   return (
     <Card title="电能质量" sub={last ? dateTime(last.measuredAt) + ' 起 10 分钟平均' : ''}
       right={meters?.length > 1 && <Seg items={meters.map((m) => [m.id, m.name])} value={meter.id} onChange={setChosen} />}>
-      {error ? <ErrorBox error={error} onRetry={reload} /> : !last ? <Empty /> : limits(last, meter.voltageLevel).map(([name, value, x, max, limit]) => (
+      {topology.error ? <ErrorBox error={topology.error} onRetry={topology.reload} />
+        : error ? <ErrorBox error={error} onRetry={reload} /> : !last ? <Empty /> : limits(last, meter.voltageLevel).map(([name, value, x, max, limit]) => (
         <div key={name} className="pw-quality">
           <span>{name}</span>
           <b className={'num' + (x != null && Math.abs(x) > max ? ' over' : '')}>{value}</b>

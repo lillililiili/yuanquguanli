@@ -21,4 +21,12 @@ public interface AssetDirectory {
 
   /** 全部楼栋，不含删掉的。 */
   List<BuildingBrief> buildings();
+
+  record FloorBrief(Long id, Long buildingId, String buildingCode, int floorNo, String name) {}
+
+  /** 全部楼层，不含删掉的。 */
+  List<FloorBrief> floors();
+
+  /** 按点位编号找设备，没有点位编号的按资产编号。查不到返回 null。 */
+  Long deviceId(String code);
 }
