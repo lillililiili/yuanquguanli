@@ -1,0 +1,204 @@
+// P06 事件待处理：研判、通知、派单、复核退回、归档、误报
+import { expect, test } from '@playwright/test'
+import { api, checkPage, login, watch } from './checks'
+import { DEV_PASSWORD, sql } from './db.mjs'
+
+let seq = 0
+/** 直接在库里放一个待研判事件，返回标题 */
+function addEvent(title, more = {}) {
+  const e = { category: 'ENVIRONMENT', level: 'URGENT', minutes: 5, ...more }
+  const no = `EV-E2E-${String(++seq).padStart(3, '0')}`
+  sql(`INSERT INTO events (event_no, title, category, level, source, dedup_key, occurred_at, building_name_snapshot, floor_name_snapshot,
+      room_name_snapshot, trigger_value_snapshot, threshold_snapshot, unit_snapshot)
+    VALUES ('${no}', '${title}', '${e.category}', '${e.level}', 'SUBSYSTEM', '${no}', now() - interval '${e.minutes} minutes', '1号配电房', '1F', '变压器室', 38.6, 35, '℃');
+    INSERT INTO event_timelines (event_id, to_status, action, operator_name_snapshot, happened_at)
+      SELECT id, status, '发现', '系统', occurred_at FROM events WHERE event_no = '${no}'`)
+  return title
+}
+
+test.beforeEach(() => {
+  sql(`TRUNCATE work_order_logs, work_orders, notifications, event_linkages, event_timelines, event_analyses, alarm_signals, events CASCADE`)
+})
+
+/** 用接口替现场的人走一步 */
+async function field(page, orderNo, action, body = {}) {
+  const me = await (await page.request.get('/api/v1/auth/me')).json()
+  const id = sql(`SELECT id FROM work_orders WHERE order_no = '${orderNo}'`)
+  const order = (await (await page.request.get('/api/v1/work-orders/' + id)).json()).data
+  const res = await page.request.post(`/api/v1/work-orders/${id}/${action}`, {
+    data: { version: order.version, ...body },
+    headers: { 'X-CSRF-Token': me.data.csrfToken, 'Idempotency-Key': crypto.randomUUID() },
+  })
+  expect((await res.json()).code).toBe(0)
+}
+
+async function enter(page, username, path = '/#/events') {
+  await page.goto(path)
+  await login(page, username, DEV_PASSWORD)
+}
+
+test('从研判走到归档，中间退回一次，现场的人那边同步', async ({ page, browser }) => {
+  test.setTimeout(60_000)
+  const errors = watch(page, [api(400)])
+  addEvent('变压器室温度过高')
+  await enter(page, 'dispatcher')
+  await expect(page.getByRole('heading', { name: '变压器室温度过高' })).toBeVisible()
+  await checkPage(page)
+
+  await page.getByRole('button', { name: '保存研判' }).click()
+  await expect(page.getByText('请选风险等级')).toBeVisible()
+  await page.getByRole('radio', { name: '高' }).check()
+  await page.getByLabel(/^结论/).fill('排风机 F-02 停转')
+  await page.getByLabel('原因 1').fill('排风机电流为 0')
+  await page.getByLabel('占比 1').fill('60')
+  await page.getByLabel(/^处置建议/).fill('检查电机\n检查控制回路')
+  await page.getByRole('button', { name: '保存研判' }).click()
+  await expect(page.getByText('高风险', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('检查控制回路')).toBeVisible()
+
+  await page.getByRole('checkbox', { name: /张伟/ }).check()
+  await page.getByRole('button', { name: '通知 1 人' }).click()
+  await expect(page.getByRole('radio', { name: /赵敏/ })).toHaveCount(0) // 调度不能派给自己
+  await page.getByRole('radio', { name: /张伟/ }).check()
+  await page.getByLabel('处置要求').fill('15 分钟内到场')
+  await page.getByRole('button', { name: '确认派单' }).dblclick()
+  const orderNo = (await page.getByText(/^WO-\d{8}-\d+$/).textContent()).trim()
+  expect(sql('SELECT count(*) FROM work_orders')).toBe('1')
+  await checkPage(page)
+
+  const worker = await (await browser.newContext()).newPage()
+  await enter(worker, 'maintainer')
+  await expect(worker.getByRole('heading', { name: '变压器室温度过高' })).toBeVisible()
+  await expect(worker.getByRole('button', { name: '误报归档' })).toHaveCount(0)
+  await field(worker, orderNo, 'accept')
+  const head = page.locator('.ev-head')
+  await expect(head).toContainText('前往现场') // 没刷新，靠推送
+  await field(worker, orderNo, 'arrive')
+  await field(worker, orderNo, 'submit', { result: '换了接触器' })
+  await expect(page.getByText('换了接触器').first()).toBeVisible()
+
+  await page.getByRole('button', { name: '退回重做' }).click()
+  await expect(page.getByText('请填退回原因')).toBeVisible()
+  await page.getByLabel(/^复核意见/).fill('温度没降下来')
+  await page.getByRole('button', { name: '退回重做' }).click()
+  await expect(head).toContainText('处置中')
+  await expect(page.getByText('第 1 次退回')).toBeVisible()
+  await field(worker, orderNo, 'submit', { result: '又换了电机' })
+  await page.getByRole('button', { name: '复核通过' }).click()
+  await page.getByRole('button', { name: '归档，之后不能再改' }).click()
+  await expect(head).toContainText('已归档')
+  await expect(page.getByText('没有待处理的事件')).toBeVisible()
+  await checkPage(page)
+  await worker.context().close()
+  expect(errors).toEqual([])
+})
+
+test('误报要填原因，填了直接归档', async ({ page }) => {
+  const errors = watch(page, [api(400)])
+  addEvent('烟感报警', { category: 'FIRE' })
+  await enter(page, 'dispatcher')
+  await page.getByRole('button', { name: '误报归档' }).click()
+  const box = page.getByRole('dialog', { name: '误报归档' })
+  await box.getByRole('button', { name: '按误报归档' }).click()
+  await expect(box.getByText('请填误报原因')).toBeVisible()
+  await box.getByLabel(/^误报原因/).fill('厨房油烟')
+  await box.getByRole('button', { name: '按误报归档' }).click()
+  await expect(box).toBeHidden()
+  await expect(page.getByText('厨房油烟').first()).toBeVisible()
+  expect(sql('SELECT status || close_type FROM events')).toBe('ARCHIVEDFALSE_ALARM')
+  expect(errors).toEqual([])
+})
+
+test('筛选、翻页、刷新不丢，新事件自动出现，断网能重试', async ({ page }) => {
+  const errors = watch(page, [/ERR_FAILED/])
+  for (let i = 1; i <= 12; i++) addEvent('照明异常' + i, { category: 'DEVICE', level: 'NORMAL', minutes: i })
+  addEvent('负荷突增', { category: 'ENERGY', level: 'IMPORTANT', minutes: 30 })
+  sql(`UPDATE events SET status = 'PENDING_NOTIFY' WHERE title = '负荷突增'`)
+  await enter(page, 'dispatcher')
+  await expect(page.getByText('共 13 条')).toBeVisible()
+  await expect(page.getByLabel('各环节事件数')).toContainText('待研判 12')
+  await page.getByRole('button', { name: '设备', exact: true }).click()
+  await expect(page.getByText('共 12 条')).toBeVisible()
+  await page.getByLabel('下一页').click()
+  await page.getByRole('button', { name: /照明异常12/ }).click()
+  await expect(page.getByRole('heading', { name: '照明异常12' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: '照明异常12' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /照明异常11/ })).toBeVisible()
+  await page.getByRole('button', { name: '全部', exact: true }).click()
+  await page.getByRole('button', { name: /^待通知/ }).click()
+  await expect(page.getByText('共 1 条')).toBeVisible()
+  await page.getByRole('button', { name: /^待通知/ }).click()
+  await page.getByPlaceholder('标题 / 位置 / 编号').fill('没有的')
+  await expect(page.getByText('没有找到')).toBeVisible()
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await checkPage(page)
+
+  await page.route('**/api/v1/events?*', (r) => r.abort())
+  await page.getByPlaceholder('标题 / 位置 / 编号').fill('负荷')
+  await expect(page.getByText('连不上服务器，请检查网络后重试')).toBeVisible()
+  await page.unroute('**/api/v1/events?*')
+  await page.getByRole('button', { name: '重试' }).click()
+  await expect(page.getByRole('button', { name: /负荷突增/ })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('别人先改了会提示并换成最新的；领导只能看；没权限的打不开', async ({ page, browser }) => {
+  const errors = watch(page, [api(409)])
+  addEvent('门禁离线', { category: 'ACCESS' })
+  await enter(page, 'dispatcher')
+  await page.getByRole('radio', { name: '低' }).check()
+  await page.getByLabel(/^结论/).fill('看一下')
+  // 填到一半来了新事件，不换掉正在填的
+  addEvent('刚来的新事件', { minutes: 0 })
+  await page.getByRole('button', { name: '通行', exact: true }).click()
+  await page.getByRole('button', { name: '全部', exact: true }).click()
+  await expect(page.getByRole('button', { name: /刚来的新事件/ })).toBeVisible()
+  await expect(page.getByLabel(/^结论/)).toHaveValue('看一下')
+  sql(`UPDATE events SET version = version + 1, status = 'PENDING_NOTIFY' WHERE title = '门禁离线'`)
+  await page.getByRole('button', { name: '保存研判' }).click()
+  await expect(page.getByText('别人刚改过，请刷新')).toBeVisible()
+  await expect(page.locator('.ev-head')).toContainText('待通知')
+  expect(errors).toEqual([])
+
+  const leader = await (await browser.newContext()).newPage()
+  await enter(leader, 'leader')
+  await leader.getByRole('button', { name: /门禁离线/ }).click()
+  await expect(leader.getByRole('heading', { name: '门禁离线' })).toBeVisible()
+  await expect(leader.getByText('等值班调度处理')).toBeVisible()
+  await expect(leader.getByRole('button', { name: '误报归档' })).toHaveCount(0)
+  await leader.context().close()
+
+  const viewer = await (await browser.newContext()).newPage()
+  await enter(viewer, 'viewer')
+  await expect(viewer.getByText('没有权限看这一页')).toBeVisible()
+  await expect(viewer.getByRole('link', { name: '事件中心' })).toHaveCount(0)
+  expect((await viewer.request.get('/api/v1/events')).status()).toBe(403)
+  await viewer.context().close()
+})
+
+test('登记事件：选到设备，连点两下只有一条，刷新还在', async ({ page }) => {
+  const errors = watch(page, [api(400)])
+  await enter(page, 'dispatcher')
+  await expect(page.getByText('没有待处理的事件')).toBeVisible()
+  await page.getByRole('button', { name: '登记事件' }).click()
+  const box = page.getByRole('dialog', { name: '登记事件' })
+  await box.getByRole('button', { name: '登记', exact: true }).click()
+  await expect(box.getByText('请填事件名称')).toBeVisible()
+  await box.getByLabel(/^事件名称/).fill('变压器异响')
+  await box.getByLabel(/^类别/).selectOption('设备')
+  await box.getByLabel(/^等级/).selectOption('重要')
+  await box.getByLabel(/^楼栋/).selectOption('1号配电房')
+  await box.getByLabel('楼层').selectOption('1F')
+  await box.getByLabel('房间').selectOption('TR 变压器室')
+  await box.getByLabel(/^设备/).selectOption('2#干式变压器（P1-TRANSFORMER-002）')
+  await box.getByRole('button', { name: '登记', exact: true }).dblclick()
+  await expect(box).toBeHidden()
+  await page.reload()
+  await expect(page.locator('.ev-head')).toContainText('2#干式变压器（P1-TRANSFORMER-002）')
+  await expect(page.getByText('未接入')).toBeVisible()
+  await checkPage(page)
+  expect(sql('SELECT count(*) FROM events')).toBe('1')
+  expect(errors).toEqual([])
+})

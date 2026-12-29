@@ -1,0 +1,217 @@
+package com.hengyuan.park.m04event;
+
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.Version;
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.hengyuan.park.common.db.BaseEntity;
+import com.hengyuan.park.common.db.SoftDeleteEntity;
+import com.hengyuan.park.m04event.Enums.*;
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.List;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+/** M04 的表和查询。 */
+final class Tables {
+  private Tables() {}
+
+  @TableName("events")
+  static class Event extends BaseEntity {
+    public String eventNo;
+    public String title;
+    public Category category;
+    public Level level;
+    public Source source;
+    public Status status;
+    public String dedupKey;
+    public Integer signalCount;
+    public Long deviceId;
+    public Long buildingId;
+    public Long floorId;
+    public Long roomId;
+    public String deviceNameSnapshot;
+    public String assetNoSnapshot;
+    public String buildingNameSnapshot;
+    public String floorNameSnapshot;
+    public String roomNameSnapshot;
+    public BigDecimal triggerValueSnapshot;
+    public BigDecimal thresholdSnapshot;
+    public String unitSnapshot;
+    public Integer ruleVersionSnapshot;
+    public Long assigneeId;
+    public String assigneeNameSnapshot;
+    public String assigneeDeptSnapshot;
+    public OffsetDateTime occurredAt;
+    public OffsetDateTime dispatchedAt;
+    public OffsetDateTime handledAt;
+    public OffsetDateTime reviewedAt;
+    public Long reviewedBy;
+    public String reviewComment;
+    public OffsetDateTime archivedAt;
+    public Long archivedBy;
+    public String handleResult;
+    public CloseType closeType;
+    public String falseAlarmReason;
+    public Integer returnCount;
+    @Version public Integer version;
+    public String idempotencyKey;
+
+    /** 例：1号配电房 1F 变压器室 */
+    String place() {
+      return String.join(" ", java.util.stream.Stream.of(buildingNameSnapshot, floorNameSnapshot, roomNameSnapshot)
+          .filter(java.util.Objects::nonNull).toList());
+    }
+  }
+
+  @TableName("event_analyses")
+  static class Analysis extends BaseEntity {
+    public Long eventId;
+    public Integer version;
+    public Risk riskLevel;
+    public BigDecimal riskScore;
+    public String summary;
+    public String causes;
+    public String suggestions;
+    public AnalysisSource source;
+    public Long modelId;
+    public String modelNameSnapshot;
+    public Long confirmedBy;
+    public OffsetDateTime confirmedAt;
+  }
+
+  @TableName("event_timelines")
+  static class Timeline extends BaseEntity {
+    public Long eventId;
+    public Status fromStatus;
+    public Status toStatus;
+    public String action;
+    public String content;
+    public Long operatorId;
+    public String operatorNameSnapshot;
+    public OffsetDateTime happenedAt;
+  }
+
+  @TableName("event_linkages")
+  static class Linkage extends BaseEntity {
+    public Long eventId;
+    public String action;
+    public String targetName;
+    public Long deviceId;
+    public LinkageStatus status;
+    public OffsetDateTime executedAt;
+    public String failReason;
+  }
+
+  @TableName("event_rules")
+  static class Rule extends SoftDeleteEntity {
+    public String name;
+    public Category category;
+    public Level level;
+    public String condition;
+    public Integer durationSeconds;
+    public Boolean enabled;
+    @Version public Integer version;
+  }
+
+  @TableName("notifications")
+  static class Notification extends BaseEntity {
+    public String bizType;
+    public Long bizId;
+    public Long receiverId;
+    public String receiverNameSnapshot;
+    public Channel channel;
+    public String title;
+    public String content;
+    public String status;
+    public OffsetDateTime sentAt;
+    public OffsetDateTime readAt;
+    public String failReason;
+  }
+
+  @Mapper
+  interface EventMapper extends BaseMapper<Event> {
+    @Select("SELECT * FROM events WHERE id = #{id} FOR UPDATE")
+    Event lock(@Param("id") long id);
+
+    @Select("SELECT * FROM events WHERE dedup_key = #{key} AND status <> 'ARCHIVED' FOR UPDATE")
+    Event lockOpen(@Param("key") String key);
+
+    /** 新建事件排队：合并重复告警、取编号都靠它，提交后自动放开。 */
+    @Select("SELECT count(pg_advisory_xact_lock(4004))::int")
+    int queue();
+
+    /** 当天最大的序号。要先 queue()。 */
+    @Select("SELECT coalesce(max(substr(event_no, length(#{prefix}) + 1)::int), 0) FROM events WHERE event_no LIKE #{prefix} || '%'")
+    int lastNo(@Param("prefix") String prefix);
+
+    /** 又来一条同样的告警。不动 version，免得值班员正在填的内容提交不了。 */
+    @Update("UPDATE events SET signal_count = signal_count + 1, level = #{level}, updated_at = now() WHERE id = #{id}")
+    int merge(@Param("id") long id, @Param("level") Level level);
+  }
+
+  @Mapper
+  interface SignalMapper {
+    @Insert("""
+        INSERT INTO alarm_signals (source, source_signal_no, device_id, rule_id, content, value_num, threshold_num, unit,
+          occurred_at, received_at)
+        VALUES (#{s.source}, #{s.signalNo}, #{s.deviceId}, #{ruleId}, #{s.content}, #{s.value}, #{s.threshold}, #{s.unit},
+          #{s.occurredAt}, now())
+        ON CONFLICT (source, source_signal_no) DO NOTHING""")
+    int insert(@Param("s") com.hengyuan.park.common.contract.AlarmReporter.Signal s, @Param("ruleId") Long ruleId);
+
+    @Update("UPDATE alarm_signals SET event_id = #{eventId}, updated_at = now() WHERE source = #{source} AND source_signal_no = #{no}")
+    int attach(@Param("source") String source, @Param("no") String no, @Param("eventId") long eventId);
+
+    @Update("""
+        UPDATE alarm_signals SET recovered_at = #{at}, updated_at = now()
+        WHERE source = #{source} AND source_signal_no = #{no} AND recovered_at IS NULL""")
+    int recover(@Param("source") String source, @Param("no") String no, @Param("at") OffsetDateTime at);
+
+    @Select("SELECT event_id FROM alarm_signals WHERE source = #{source} AND source_signal_no = #{no}")
+    Long eventId(@Param("source") String source, @Param("no") String no);
+
+    /** 这个事件还有几条告警没恢复。 */
+    @Select("SELECT count(*)::int FROM alarm_signals WHERE event_id = #{eventId} AND recovered_at IS NULL")
+    int active(@Param("eventId") long eventId);
+
+    /** 程序重启后，接着上次没恢复的告警判断，不重复报。 */
+    @Select("""
+        SELECT source_signal_no FROM alarm_signals WHERE source = 'M04' AND rule_id = #{ruleId}
+          AND starts_with(source_signal_no, #{prefix}) AND recovered_at IS NULL ORDER BY id DESC LIMIT 1""")
+    String unrecovered(@Param("ruleId") long ruleId, @Param("prefix") String prefix);
+  }
+
+  @Mapper
+  interface AnalysisMapper extends BaseMapper<Analysis> {
+    @Select("SELECT * FROM event_analyses WHERE event_id = #{eventId} ORDER BY version DESC LIMIT 1")
+    Analysis latest(@Param("eventId") long eventId);
+  }
+
+  @Mapper
+  interface TimelineMapper extends BaseMapper<Timeline> {
+    @Select("SELECT * FROM event_timelines WHERE event_id = #{eventId} ORDER BY id")
+    List<Timeline> of(@Param("eventId") long eventId);
+  }
+
+  @Mapper
+  interface LinkageMapper extends BaseMapper<Linkage> {
+    @Select("SELECT * FROM event_linkages WHERE event_id = #{eventId} ORDER BY id")
+    List<Linkage> of(@Param("eventId") long eventId);
+  }
+
+  @Mapper
+  interface RuleMapper extends BaseMapper<Rule> {}
+
+  @Mapper
+  interface NotificationMapper extends BaseMapper<Notification> {
+    @Insert("""
+        INSERT INTO notifications (biz_type, biz_id, receiver_id, receiver_name_snapshot, channel, title, content, status, sent_at)
+        VALUES (#{bizType}, #{bizId}, #{receiverId}, #{receiverNameSnapshot}, #{channel}, #{title}, #{content}, 'SENT', now())
+        ON CONFLICT (biz_type, biz_id, receiver_id, channel, title) DO NOTHING""")
+    int send(Notification n);
+  }
+}
