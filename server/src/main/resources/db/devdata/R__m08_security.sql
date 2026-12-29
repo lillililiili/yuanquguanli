@@ -27,3 +27,7 @@ INSERT INTO perimeter_zones (code, name)
 SELECT 'Z' || lpad(i::text, 2, '0'), (ARRAY['北侧','东侧','南侧','西侧'])[1 + (i - 1) / 6] || '周界 ' || lpad((1 + (i - 1) % 6)::text, 2, '0')
 FROM generate_series(1, 24) i
 ON CONFLICT DO NOTHING;
+
+-- 台账里的 24 个周界探测器，PERI-01 对 Z01，依次类推
+UPDATE perimeter_zones z SET device_id = d.device_id FROM v_device_state d
+WHERE d.point_code = 'PERI-' || substr(z.code, 2) AND z.code ~ '^Z[0-9]{2}$' AND z.device_id IS DISTINCT FROM d.device_id;
