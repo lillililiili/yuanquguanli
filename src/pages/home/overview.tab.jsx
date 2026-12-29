@@ -11,7 +11,7 @@ import Chart from '../../components/Chart'
 import Icon from '../../components/Icon'
 import { useLive } from '../../components/live'
 import ParkMetric from '../../components/ParkMetric'
-import { day, num } from '../../format'
+import { change, day, num } from '../../format'
 import { can, useSession } from '../../session'
 import { CATEGORY_COLOR } from '../energy/charts'
 import { CategoryIcon } from '../events/parts'
@@ -86,8 +86,9 @@ function Kpi({ icon, label, value, unit, from, href, children }) {
 }
 
 function Change({ pct }) {
-  if (pct == null) return '较昨日同期 —'
-  return <>较昨日同期<span className={pct > 0 ? 'up' : 'down'}>{pct > 0 ? '↑' : pct < 0 ? '↓' : ''}{num(Math.abs(pct), 1)}%</span></>
+  const text = change(pct)
+  if (!text.endsWith('%')) return '较昨日同期 ' + text
+  return <>较昨日同期<span className={pct > 0 ? 'up' : 'down'}>{text}</span></>
 }
 
 const RANGES = [['1', '今日'], ['7', '近 7 日'], ['30', '近 30 日']]

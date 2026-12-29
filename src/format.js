@@ -23,6 +23,14 @@ export function num(v, digits = 0) {
   return Number(v).toLocaleString('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 }
 
+/** 比昨天多了还是少了，pct 是百分数：↑4.0%、↓1.0%，显示出来是 0.0 就写“持平” */
+export function change(pct) {
+  const size = num(pct == null ? null : Math.abs(pct), 1)
+  if (size === NONE) return NONE
+  if (size === '0.0') return '持平'
+  return (pct > 0 ? '↑' : '↓') + size + '%'
+}
+
 /** 文字 */
 export function text(v) {
   return v == null || v === '' ? NONE : String(v)
