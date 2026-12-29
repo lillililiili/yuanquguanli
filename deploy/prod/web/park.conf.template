@@ -1,0 +1,64 @@
+server_tokens off;
+# 容器重建后地址会变，每 10 秒重新查一次
+resolver 127.0.0.11 valid=10s ipv6=off;
+
+map $http_upgrade $park_connection {
+  default upgrade;
+  ''      '';
+}
+
+server {
+  listen 80;
+  location = /healthz { access_log off; default_type text/plain; return 200 "ok\n"; }
+  # 平台自己签发的证书，电脑和网关装上它就不再提示不安全
+  location = /ca.crt { root /etc/nginx/certs; default_type application/x-x509-ca-cert; }
+  location / { return 301 https://$host:${PARK_HTTPS_PORT}$request_uri; }
+}
+
+server {
+  listen 443 ssl;
+  http2 on;
+  ssl_certificate     /etc/nginx/certs/server.crt;
+  ssl_certificate_key /etc/nginx/certs/server.key;
+  ssl_protocols TLSv1.2 TLSv1.3;
+  ssl_session_cache shared:park:10m;
+
+  root /usr/share/nginx/html;
+  client_max_body_size 21m;
+  gzip on;
+  gzip_min_length 1k;
+  gzip_types text/css application/javascript application/json image/svg+xml;
+
+  add_header X-Content-Type-Options nosniff always;
+  add_header X-Frame-Options SAMEORIGIN always;
+  add_header Referrer-Policy same-origin always;
+
+  proxy_http_version 1.1;
+  proxy_set_header Host $http_host;
+  proxy_set_header X-Forwarded-For $remote_addr;
+  proxy_set_header X-Forwarded-Proto https;
+  proxy_set_header X-Forwarded-Port $server_port;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection $park_connection;
+  proxy_connect_timeout 5s;
+  proxy_read_timeout 120s;
+
+  # 只给内网的消息服务和视频服务用，外面打不开。带分号的地址后端会当成同一个，一起挡掉
+  location ~* ^/api/v1/(mqtt|video/hooks)(/|$) { return 404; }
+  location ~ ";" { return 404; }
+
+  location /api/ { set $up server; proxy_pass http://$up:8080; }
+  location = /ws { set $up server; proxy_pass http://$up:8080; proxy_read_timeout 1h; }
+  # 只转播放地址，视频服务的管理接口不对外。地址里有临时签名，不记日志
+  location ~ ^/live/[^/]+\.live\.mp4$ {
+    set $up zlmediakit;
+    access_log off;
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+    proxy_pass http://$up:80;
+  }
+
+  location /assets/ { try_files $uri =404; expires 30d; }
+  location = /index.html { add_header Cache-Control no-cache; add_header X-Frame-Options SAMEORIGIN; add_header X-Content-Type-Options nosniff; add_header Referrer-Policy same-origin; }
+  location / { try_files $uri /index.html; }
+}
