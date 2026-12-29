@@ -60,7 +60,6 @@ class EnergyTest extends ApiTestBase {
 
   @BeforeEach
   void park() {
-    pointView();
     clean();
     addUser("leader", "PARK_LEADER");
     addUser("dispatcher", "DISPATCHER");
@@ -77,15 +76,6 @@ class EnergyTest extends ApiTestBase {
     when(devices.send(any())).thenReturn("CMD-1", "CMD-2");
     doNothing().when(alarms).report(any());
     doNothing().when(alarms).recovered(any(), any(), any());
-  }
-
-  /** v_device_point 由 M02 建，还没合并时测试先自己建一个。 */
-  void pointView() {
-    if (db.queryForObject("SELECT to_regclass('v_device_point') IS NULL", Boolean.class)) {
-      db.execute("CREATE VIEW v_device_point AS SELECT p.id AS point_id, p.device_id, p.code, p.name, p.unit, "
-          + "d.name AS device_name, d.asset_no, d.building_id, d.floor_id FROM device_points p JOIN devices d ON d.id = p.device_id "
-          + "WHERE p.deleted_at IS NULL AND d.deleted_at IS NULL");
-    }
   }
 
   @AfterEach
