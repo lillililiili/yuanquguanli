@@ -1,0 +1,41 @@
+/* P14 我的工单。样子照 docs/ui；手机上列表和内容分两屏 */
+.page.mo-page { display: grid; grid-template-columns: minmax(300px, 32%) minmax(0, 1fr); gap: 14px; align-items: start; width: 100%; max-width: 1320px; margin: 0 auto; }
+.mo-detail { display: grid; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
+.mo-back { display: none; }
+.mo-item { display: grid; gap: 7px; width: 100%; margin-bottom: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--t1); font-family: inherit; font-size: 14px; text-align: left; }
+.mo-item.on { border-color: var(--sg-400); background: var(--sg-50); }
+.mo-item .row { gap: 8px; align-items: flex-start; }
+.mo-item .tag { flex: none; }
+.mo-sub { display: flex; justify-content: space-between; gap: 10px; color: #617988; font-size: 12.5px; }
+.mo-sub .num { flex: none; }
+.mo-wait { color: #b45f16; font-size: 12.5px; }
+.mo-offline { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; padding: 10px 12px; border-radius: 8px; background: var(--orange-bg); color: #9a5210; font-size: 13px; line-height: 1.5; }
+.mo-offline svg { flex: none; }
+.mo-detail > .mo-offline { margin: 0; }
+.mo-failed { margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: #fdeeee; color: #b63230; font-size: 13.5px; line-height: 1.6; }
+.mo-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; margin: 0; }
+.mo-facts dt { color: #697f8e; font-size: 12.5px; }
+.mo-facts dd { margin: 3px 0 0; font-size: 14px; }
+.mo-text { margin: 12px 0 0; padding: 10px 13px; border-radius: 8px; background: #f3f9f8; font-size: 14px; line-height: 1.65; white-space: pre-wrap; }
+.mo-detail h4 { margin: 16px 0 8px; font-size: 14.5px; }
+.mo-buttons { display: flex; gap: 10px; margin-top: 12px; }
+.mo-buttons .btn { flex: 1; min-height: 40px; }
+.mo-big { width: 100%; min-height: 46px; font-size: 16px; }
+.mo-wide { width: 100%; }
+.mo-photos { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.mo-photos figure { position: relative; margin: 0; }
+.mo-photos img, .mo-add { width: 84px; height: 84px; border-radius: 8px; object-fit: cover; }
+.mo-photos button { position: absolute; top: -8px; right: -8px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: #3e5869; color: #fff; }
+.mo-add { position: relative; display: grid; place-content: center; justify-items: center; gap: 4px; border: 1px dashed var(--sg-400); color: var(--sg-600); font-size: 12.5px; }
+.mo-add input { position: absolute; inset: 0; opacity: 0; font-size: 0; }
+.mo-add:focus-within { box-shadow: 0 0 0 3px #009d8830; }
+.mo-logs { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; }
+.mo-logs li { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.mo-logs time { color: var(--sg-600); }
+@media (max-width: 767px) {
+  .page.mo-page { display: block; }
+  .mo-opened .mo-list, .page.mo-page:not(.mo-opened) .mo-detail { display: none; }
+  .mo-back { display: inline-flex; justify-self: start; min-height: 40px; }
+  .mo-item { min-height: 64px; }
+  .route-mobile .inp { font-size: 16px; } /* 小于 16 像素时，苹果手机点输入框会自动放大页面 */
+}

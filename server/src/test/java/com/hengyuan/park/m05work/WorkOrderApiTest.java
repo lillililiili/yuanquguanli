@@ -90,6 +90,8 @@ class WorkOrderApiTest extends ApiTestBase {
     o = ok(act(worker, o, "submit", Map.of("result", "换了皮带")));
     assertThat(o.get("statusText").asString()).isEqualTo("已完成");
     assertThat(o.get("durationMinutes").asInt()).isEqualTo(30);
+    assertThat(get(worker, "/work-orders/mine?open=true").get("total").asInt()).isZero();
+    assertThat(get(worker, "/work-orders/mine?open=false").get("total").asInt()).isEqualTo(1);
     JsonNode c = get(duty, "/work-orders/counts");
     assertThat(c.get("avgMinutes").asDouble()).isBetween(30.0, 31.0);
     assertThat(act(duty, o, "close", Map.of("reason", "不用做")).code()).isEqualTo(40902);
@@ -126,6 +128,8 @@ class WorkOrderApiTest extends ApiTestBase {
   void 事件工单改派时事件跟着变_不能在这关() throws Exception {
     JsonNode e = ok(duty.call("POST", "/events", Map.of("title", "新风机停机", "category", "DEVICE", "level", "NORMAL",
         "deviceId", String.valueOf(device)), "Idempotency-Key", key()));
+    assertThat(get(duty, "/events?scope=OPEN&deviceId=" + device).get("total").asInt()).isEqualTo(1);
+    assertThat(get(duty, "/events?deviceId=1").get("total").asInt()).isZero();
     String path = "/events/" + e.get("id").asString();
     e = ok(duty.call("POST", path + "/analysis", Map.of("riskLevel", "LOW", "summary", "停机", "version", e.get("version").asInt()), "Idempotency-Key", key()));
     e = ok(duty.call("POST", path + "/notify", Map.of("receiverIds", List.of(user("worker")), "channels", List.of("IN_APP"),
@@ -196,6 +200,12 @@ class WorkOrderApiTest extends ApiTestBase {
     JsonNode o = get(worker, "/work-orders/mine").at("/items/0");
     assertThat(o.get("title").asString()).isEqualTo("季度保养");
     assertThat(o.get("typeText").asString()).isEqualTo("计划保养");
+    String last = "SELECT count(*) FROM v_device_maintenance WHERE device_id = ? AND last_maintained_at IS NOT NULL";
+    assertThat(db.queryForObject(last, Integer.class, device)).isZero();
+    o = ok(act(worker, o, "accept", Map.of()));
+    o = ok(act(worker, o, "arrive", Map.of()));
+    ok(act(worker, o, "submit", Map.of("result", "滤网洗了")));
+    assertThat(db.queryForObject(last, Integer.class, device)).isEqualTo(1);
   }
 
   @Test

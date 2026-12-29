@@ -118,6 +118,7 @@ class EventService implements EventFlow, EventDirectory {
         .eq(f.category() != null, "category", f.category())
         .eq(f.level() != null, "level", f.level())
         .eq(f.buildingId() != null, "building_id", f.buildingId())
+        .eq(f.deviceId() != null, "device_id", f.deviceId())
         .ge(f.startAt() != null, "occurred_at", f.startAt())
         .lt(f.endAt() != null, "occurred_at", f.endAt())
         .eq(f.closeType() != null, "close_type", f.closeType());
@@ -167,7 +168,7 @@ class EventService implements EventFlow, EventDirectory {
 
   @Override
   public List<OpenEvent> open() {
-    return events.selectList(where(new EventFilter(null, null, Scope.OPEN, null, null, null, null, null, null), Auth.user())
+    return events.selectList(where(new EventFilter(null, null, Scope.OPEN, null, null, null, null, null, null, null), Auth.user())
         .orderByDesc("occurred_at", "id")).stream()
         .map(e -> new OpenEvent(e.id, e.eventNo, e.title, e.category.name(), e.level.name(), e.deviceId, e.buildingId,
             e.floorId, e.roomId, e.occurredAt)).toList();

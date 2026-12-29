@@ -194,8 +194,9 @@ class WorkOrderController {
   }
 
   @GetMapping("/mine")
-  ApiResponse<PageResult<OrderView>> mine(@RequestParam(required = false) Status status, PageQuery page) {
-    return ApiResponse.ok(service.mine(status, page));
+  ApiResponse<PageResult<OrderView>> mine(@RequestParam(required = false) Status status,
+      @RequestParam(required = false) Boolean open, PageQuery page) {
+    return ApiResponse.ok(service.mine(status, open, page));
   }
 
   @GetMapping("/{id}")
