@@ -11,6 +11,7 @@ import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -35,20 +36,35 @@ public class FileService {
     this.access = access.stream().collect(Collectors.toMap(BizFileAccess::bizType, Function.identity()));
   }
 
-  /** 先传文件，再写表。写表失败时留下的孤儿文件没有记录，不会被看到。 */
   FileEntity upload(String bizType, String fileName, byte[] body, OffsetDateTime takenAt, CurrentUser user) {
+    return store(bizType, null, fileName, body, takenAt, user.id());
+  }
+
+  /**
+   * 后端自己存一个附件，返回编号。例：设备报来的抓拍图、算法结果图。不要在事务里调。
+   *
+   * @param bizId 还不知道挂到哪张单据时填 null，之后调 attach；24 小时没挂上会清掉
+   * @param uploadedBy 系统存的填 null
+   */
+  public Long save(String bizType, Long bizId, String fileName, byte[] body, OffsetDateTime takenAt, Long uploadedBy) {
+    return store(bizType, bizId, fileName, body, takenAt, uploadedBy).id;
+  }
+
+  /** 先传文件，再写表。写表失败时留下的孤儿文件没有记录，不会被看到。 */
+  private FileEntity store(String bizType, Long bizId, String fileName, byte[] body, OffsetDateTime takenAt, Long uploadedBy) {
     if (!BIZ_TYPES.contains(bizType)) throw BizException.field("bizType", "不支持这种附件");
     if (body.length == 0) throw BizException.field("file", "文件是空的");
     String mime = sniff(body, fileName);
     if (mime == null) throw BizException.field("file", "只能传 JPG、PNG、WebP、PDF、Word、Excel");
     FileEntity f = new FileEntity();
     f.bizType = bizType;
+    f.bizId = bizId;
     f.fileName = clean(fileName);
     f.mimeType = mime;
     f.sizeBytes = (long) body.length;
     f.sha256 = Tokens.sha256(body);
     f.storageKey = LocalDate.now().toString().replace('-', '/') + "/" + UUID.randomUUID();
-    f.uploadedBy = user.id();
+    f.uploadedBy = uploadedBy;
     f.takenAt = takenAt;
     call(() -> {
       storage.put(f.storageKey, body, mime);
@@ -56,6 +72,13 @@ public class FileService {
     });
     mapper.insert(f);
     return f;
+  }
+
+  /** 把系统存的附件挂到单据上，要在单据的事务里调。只挂系统存的、还没挂过的，其余不动。 */
+  public void attach(long fileId, String bizType, long bizId) {
+    mapper.update(Wrappers.<FileEntity>lambdaUpdate().set(FileEntity::getBizId, bizId)
+        .set(FileEntity::getUpdatedAt, OffsetDateTime.now()).eq(FileEntity::getId, fileId)
+        .eq(FileEntity::getBizType, bizType).isNull(FileEntity::getBizId).isNull(FileEntity::getUploadedBy));
   }
 
   /** 保存单据时调用，把刚上传的附件挂上去。只能挂自己传的、还没挂过的。要在单据的事务里调。 */
@@ -85,7 +108,7 @@ public class FileService {
     FileEntity f = mapper.selectById(id);
     if (f == null) throw BizException.notFound();
     BizFileAccess a = access.get(f.bizType);
-    boolean ok = f.bizId == null ? f.uploadedBy == user.id() : a != null && a.canRead(f.bizId, user);
+    boolean ok = f.bizId == null ? Objects.equals(f.uploadedBy, user.id()) : a != null && a.canRead(f.bizId, user);
     if (!ok) throw BizException.notFound();
     return f;
   }
