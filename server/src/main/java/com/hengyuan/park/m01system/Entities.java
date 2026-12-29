@@ -10,6 +10,8 @@ import com.hengyuan.park.common.db.SoftDeleteEntity;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
+import org.apache.ibatis.annotations.Delete;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -99,6 +101,20 @@ final class Entities {
   interface RoleMapper extends BaseMapper<Role> {
     @Select("SELECT permission_code FROM role_permissions WHERE role_id = #{roleId}")
     List<String> permissions(@Param("roleId") long roleId);
+
+    record Count(Long id, Integer total) {}
+
+    @Select("SELECT role_id AS id, count(*)::int AS total FROM users WHERE deleted_at IS NULL GROUP BY role_id")
+    List<Count> countUsers();
+
+    @Select("SELECT id FROM users WHERE role_id = #{roleId} AND deleted_at IS NULL ORDER BY id")
+    List<Long> userIds(@Param("roleId") long roleId);
+
+    @Insert("INSERT INTO role_permissions (role_id, permission_code) VALUES (#{roleId}, #{code})")
+    int addPermission(@Param("roleId") long roleId, @Param("code") String code);
+
+    @Delete("DELETE FROM role_permissions WHERE role_id = #{roleId} AND permission_code = #{code}")
+    int removePermission(@Param("roleId") long roleId, @Param("code") String code);
   }
 
   @Mapper
