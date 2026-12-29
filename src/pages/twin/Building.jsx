@@ -71,7 +71,7 @@ function Usage({ floors, items }) {
       yAxis: { type: 'value', name: 'kWh', ...C.axis },
       series: [{
         name: '今日用电', type: 'bar', barWidth: '46%', barMaxWidth: 34,
-        label: { show: true, position: 'top', color: '#36596a', fontSize: 11, formatter: (p) => (p.value == null ? '' : num(p.value)) },
+        label: { show: true, position: 'top', color: '#36596a', fontSize: 11, formatter: (p) => (p.value == null ? '' : num(p.value, p.value < 10 ? 1 : 0)) },
         data: rows.map((r) => ({ value: r.kwh == null ? null : Number(r.kwh), itemStyle: { color: r.f.openEventCount ? C.orange : C.sg2, borderRadius: [3, 3, 0, 0] } })),
       }],
     }
