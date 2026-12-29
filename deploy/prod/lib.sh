@@ -163,10 +163,10 @@ backup_steps() {
   dc exec -T postgres pg_dump -U park -d park -Fc > "$work/db.dump" || return 1
   dc exec -T postgres pg_restore -l < "$work/db.dump" > /dev/null || return 1
   table_counts > "$work/counts.txt" || return 1
-  say "备份照片和附件，这期间不能传照片"
+  say "备份照片和附件，约半分钟传不了照片"
   dc stop storage >/dev/null 2>&1 || return 1
   tool -v "${p}_objects:/o:ro" --entrypoint tar postgres:17 -C /o --numeric-owner -cf - . > "$work/objects.tar" || return 1
-  dc start storage >/dev/null 2>&1 || return 1
+  dc up -d --wait --no-recreate storage >/dev/null 2>&1 || return 1
   (cd "$PARK_HOME" && tar -cf "$work/files.tar" .env certs ca $(for f in $OWN_FILES; do [ ! -e "$f" ] || echo "$f"; done)) || return 1
   cp "$PARK_HOME/VERSION" "$work/VERSION" || return 1
   (cd "$work" && sha256sum VERSION db.dump objects.tar files.tar counts.txt > SHA256SUMS &&

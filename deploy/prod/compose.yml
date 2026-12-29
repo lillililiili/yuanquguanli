@@ -97,14 +97,19 @@ services:
   storage: # 照片和附件，S3 接口
     <<: *common
     image: chrislusf/seaweedfs:4.59
-    command: server -dir=/data -ip=storage -ip.bind=0.0.0.0 -s3 -s3.port=9000 -s3.config=/etc/seaweedfs/s3.json -volume.preStopSeconds=1
+    # 只有一台，选主不用等 10 秒；停的时候也不用等别的机器
+    command: >-
+      server -dir=/data -ip=storage -ip.bind=0.0.0.0
+      -master.electionTimeout=2s -master.heartbeatInterval=200ms -volume.preStopSeconds=1 -s3.preStopSeconds=0
+      -s3 -s3.port=9000 -s3.config=/etc/seaweedfs/s3.json
     stop_grace_period: 60s # 让它把数据写完再停
     volumes:
       - objects:/data
       - ./storage:/etc/seaweedfs:ro,z
     networks: [inner]
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9000/healthz"]
+      # 接口通了不等于能存，要能分到存储位置才算好
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/healthz && curl -sS http://127.0.0.1:9333/dir/assign | grep -q fid"]
       interval: 5s
       retries: 30
 
