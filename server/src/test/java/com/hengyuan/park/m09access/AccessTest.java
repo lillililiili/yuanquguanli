@@ -379,7 +379,8 @@ class AccessTest extends ApiTestBase {
     assertThat(told).extracting(Fact::title).containsExactly("人员通行", "车辆和车位");
     assertThat(told.get(0).data()).containsEntry("入园人次", 4).containsEntry("离园人次", 2).containsEntry("在园人数", 1L);
     assertThat(told.get(1).data()).containsEntry("在场车辆", 1).containsEntry("空车位", 3);
-    assertThat(facts.facts(TODAY.minusDays(1), user("boss", "SUPER_ADMIN", DataScope.ALL))).isEmpty();
+    CurrentUser all = user("boss", "SUPER_ADMIN", DataScope.ALL);
+    assertThat(facts.facts(TODAY.minusDays(1), all)).isEmpty();
     String q = "?subjectType=PERSON&direction=IN&startAt=" + enc(t);
     assertThat(boss.call("GET", "/access/records" + q + "&result=PASSED,ALARM", null).data().get("total").asInt()).isEqualTo(4);
     JsonNode h = boss.call("GET", "/access/hourly?subjectType=PERSON&date=" + TODAY, null).data();
@@ -393,6 +394,12 @@ class AccessTest extends ApiTestBase {
     JsonNode f = boss.call("GET", "/access/hourly", null).data().get("leaveForecast");
     assertThat(f.size()).isEqualTo(1);
     assertThat(f.at("/0/forecastCount").asInt()).isEqualTo(88);
+
+    // 挪到 3 天前：那天照给；前天系统已经在用，但没人进出，不给一组 0
+    db.update("UPDATE access_records SET passed_at = passed_at - interval '3 days'");
+    db.update("UPDATE access_hourly SET hour_start = hour_start - interval '3 days'");
+    assertThat(facts.facts(TODAY.minusDays(3), all).get(0).data()).containsEntry("入园人次", 4).doesNotContainKey("在园人数");
+    assertThat(facts.facts(TODAY.minusDays(2), all)).isEmpty();
   }
 
   // ———— 数据范围 ————
