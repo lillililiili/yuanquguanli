@@ -3,7 +3,7 @@ import { buildingStatus } from '../../api/asset'
 import { energyByBuilding } from '../../api/energy'
 import { go } from '../../bus'
 import CampusMap from '../../components/CampusMap'
-import { Card, ErrorBox, Loading } from '../../components/base'
+import { Card, Empty, ErrorBox, Loading } from '../../components/base'
 import Icon from '../../components/Icon'
 import { num } from '../../format'
 import { useLive } from './live'
@@ -21,6 +21,7 @@ export default function Park({ buildings }) {
       <Card title="建筑运行一览" bodyStyle={{ overflow: 'auto' }}>
         {error ? <ErrorBox error={error} onRetry={reload} /> : (
           <Loading on={!data} style={{ minHeight: 160 }}>
+            {data && !buildings.length && <Empty text="还没有楼栋" />}
             {data && buildings.map((b) => {
               const s = data.status.get(b.id)
               const used = data.energy.get(b.id)

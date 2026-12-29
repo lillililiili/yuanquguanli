@@ -110,6 +110,10 @@ test('告警规则：新增、改阈值和等级、停用、删除', async ({ pa
   await dialog.getByLabel(/^规则名称/).fill('环境温度过高')
   await dialog.getByLabel(/^类别/).selectOption({ label: '环境' })
   await dialog.getByLabel(/^等级/).selectOption({ label: '重要' })
+  // 没选设备时，两个“温度”要分得清
+  const names = await dialog.getByLabel(/^测点/).locator('option').allInnerTexts()
+  expect(names.filter((n) => n.startsWith('温度（℃）')).sort()).toEqual(['温度（℃） · 变压器', '温度（℃） · 环境传感器、烟温探测器'])
+  expect(new Set(names).size).toBe(names.length)
   await dialog.getByLabel(/^哪种设备/).selectOption({ label: '环境传感器' })
   await dialog.getByLabel(/^测点/).selectOption({ label: '温度（℃）' })
   await dialog.getByLabel(/^阈值/).fill('35')

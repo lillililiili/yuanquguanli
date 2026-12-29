@@ -122,3 +122,12 @@ test('断网时工单被改派，连上后说明原因，可以不传', async ({
   expect(state()).toBe('')
   expect(errors).toEqual([])
 })
+
+test('手机上改密码的窗口不出屏', async ({ page }) => {
+  await enter(page)
+  await page.getByRole('button', { name: '用户菜单' }).click()
+  await page.getByRole('button', { name: '修改密码' }).click()
+  const box = await page.getByRole('dialog', { name: '修改密码' }).boundingBox()
+  expect(box.x).toBeGreaterThanOrEqual(8)
+  expect(box.x + box.width).toBeLessThanOrEqual(390 - 8)
+})

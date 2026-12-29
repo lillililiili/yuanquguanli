@@ -51,7 +51,14 @@ export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = '
   // 每个网关一个连接，和真的一样
   const clients = {}
   await Promise.all(gateways.map(async (code) => {
-    const c = await mqtt.connectAsync(url, { protocolVersion: 5, clientId: `${prefix}-sim-${code}`, username: code, password: 'Park-dev-gateway' })
+    const c = await mqtt.connectAsync(url, {
+      protocolVersion: 5, clientId: `${prefix}-sim-${code}`, username: code, password: 'Park-dev-gateway',
+      reconnectOnConnackError: true, // 平台重启时登录会先被拒绝，也要接着重试
+    })
+    let up = true
+    c.on('error', () => {}) // 断线的报错，不接住程序会退出
+    c.on('close', () => { if (up && !c.disconnecting) log(`${code} 断开，正在重连`); up = false })
+    c.on('connect', () => { if (!up) log(`${code} 又连上了`); up = true })
     c.on('message', (_, body) => onCommand(code, JSON.parse(body)).catch((e) => log('指令处理出错：' + e.message)))
     await c.subscribeAsync(`${prefix}/${code}/commands`, { qos: 1 })
     clients[code] = c
