@@ -1,6 +1,7 @@
 // 事件页几处共用的小东西
 import Icon from '../../components/Icon'
 import { StatusTag } from '../../components/base'
+import { dateTime } from '../../format'
 
 export const CATEGORIES = [
   ['SECURITY', '安防'], ['FIRE', '消防'], ['ENERGY', '能源'], ['DEVICE', '设备'], ['ENVIRONMENT', '环境'], ['ACCESS', '通行'],
@@ -39,6 +40,26 @@ export function LevelTag({ e }) {
 /** 发现到归档用了几分钟 */
 export const minutesOf = (e) =>
   e.archivedAt ? Math.max(0, Math.round((new Date(e.archivedAt) - new Date(e.occurredAt)) / 60000)) : null
+
+/** 左边列表里的一条 */
+export function EventRow({ e, on, onClick }) {
+  return (
+    <button className={'al ev-row' + (on ? ' ev-selected' : '')} data-level={e.level} aria-current={on || undefined} onClick={onClick}>
+      <CategoryIcon code={e.category} />
+      <div className="grow">
+        <div className="t">{e.title}</div>
+        <div className="p">{placeOf(e)}</div>
+        {e.triggerValue != null && (
+          <div className="ev-snapshot"><span>触发值</span><b>{reading(e.triggerValue, e.unit)}</b></div>
+        )}
+      </div>
+      <div className="tm">
+        <div>{dateTime(e.occurredAt).slice(5, 16)}</div>
+        <StatusTag code={e.status} text={e.statusText} />
+      </div>
+    </button>
+  )
+}
 
 export function Photos({ files }) {
   if (!files.length) return null
