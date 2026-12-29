@@ -60,7 +60,8 @@ export default function Strategy({ list, control, asking, setAsking }) {
             toast('已下发', 'success')
             list.reload()
           }}>
-          马上给 {asking.actions.length} 台设备下发指令：{asking.actions.map((a) => a.deviceName + a.action).join('，')}。
+          马上给 {asking.actions.length} 台设备下发指令：
+          <ul className="en-orders">{asking.actions.map((a) => <li key={a.deviceId}>{a.deviceName}：{a.action}</li>)}</ul>
         </Confirm>
       )}
     </Card>

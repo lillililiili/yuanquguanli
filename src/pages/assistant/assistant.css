@@ -21,6 +21,7 @@
 .assistant .past b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600 }
 .assistant .ask { display: flex; gap: 6px; margin: 12px; padding: 4px 4px 4px 12px; border: 1.5px solid var(--sg-300); border-radius: 12px; background: #fff }
 .assistant .ask input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent }
+body > .mask { z-index: 62 } /* 看日报时，AI 助手也盖在下面 */
 .daily-bar { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; margin-bottom: 12px }
 .daily-bar .form-field { margin: 0 }
 .daily blockquote { margin: 10px 0; padding: 12px 14px; border-left: 3px solid #00796e; background: #f3faf8; line-height: 1.7; white-space: pre-wrap }
