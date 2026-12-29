@@ -1,0 +1,509 @@
+package com.hengyuan.park.m03iot;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.hengyuan.park.ApiTestBase;
+import com.hengyuan.park.common.auth.Tokens;
+import com.hengyuan.park.common.contract.CommandFinished;
+import com.hengyuan.park.common.contract.DeviceControl;
+import com.hengyuan.park.common.contract.PassageReceived;
+import com.hengyuan.park.common.contract.ReadingsReceived;
+import com.hengyuan.park.common.contract.RecognitionReceived;
+import com.hivemq.client.mqtt.MqttGlobalPublishFilter;
+import com.hivemq.client.mqtt.datatypes.MqttQos;
+import com.hivemq.client.mqtt.mqtt5.Mqtt5AsyncClient;
+import com.hivemq.client.mqtt.mqtt5.Mqtt5Client;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.event.EventListener;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
+import tools.jackson.databind.JsonNode;
+
+/** 设备接入：真的消息服务，测试自己扮演网关。 */
+@Import(IotTest.Heard.class)
+class IotTest extends ApiTestBase {
+  static final GenericContainer<?> EMQX = new GenericContainer<>("emqx/emqx:5.8.6").withExposedPorts(1883)
+      .waitingFor(Wait.forLogMessage(".*EMQX .* is running now.*", 1));
+
+  static {
+    EMQX.start();
+  }
+
+  @DynamicPropertySource
+  static void mqtt(DynamicPropertyRegistry r) {
+    r.add("park.mqtt.url", () -> "mqtt://" + EMQX.getHost() + ":" + EMQX.getMappedPort(1883));
+    r.add("park.mqtt.username", () -> "park-server");
+    r.add("park.mqtt.password", () -> "server-pass");
+  }
+
+  /** 别的模块会收到什么。 */
+  @TestConfiguration
+  static class Heard {
+    final BlockingQueue<ReadingsReceived> readings = new LinkedBlockingQueue<>();
+    final BlockingQueue<CommandFinished> finished = new LinkedBlockingQueue<>();
+    final BlockingQueue<Object> records = new LinkedBlockingQueue<>();
+
+    @EventListener
+    void on(ReadingsReceived e) {
+      readings.add(e);
+    }
+
+    @EventListener
+    void on(CommandFinished e) {
+      finished.add(e);
+    }
+
+    @EventListener
+    void on(PassageReceived e) {
+      records.add(e);
+    }
+
+    @EventListener
+    void on(RecognitionReceived e) {
+      records.add(e);
+    }
+  }
+
+  @Autowired Heard heard;
+  @Autowired MqttLink link;
+  @Autowired DeviceStates states;
+  @Autowired CommandService commands;
+  @Autowired DeviceControl control;
+  @Autowired IotMapper mapper;
+  @Autowired ReadingIngest ingest;
+
+  Mqtt5AsyncClient gateway;
+  final BlockingQueue<JsonNode> toDevice = new LinkedBlockingQueue<>();
+  long gatewayId;
+  long ac;
+  long breaker;
+  long pcs;
+  long temp;
+  long mode;
+
+  @BeforeEach
+  void setUp() throws Exception {
+    clean();
+    heard.readings.clear();
+    heard.finished.clear();
+    heard.records.clear();
+    gatewayId = db.queryForObject("INSERT INTO gateways (code, name, subsystem_id, secret_hash) "
+        + "SELECT 'GW-T1', '测试网关', id, ? FROM subsystems WHERE code = 'BA' RETURNING id", Long.class, Tokens.sha256("s3cret"));
+    ac = device("IT-AC-1", "AC", "BA", true);
+    breaker = device("IT-CAB-1", "CABINET", "POWER", true);
+    pcs = device("IT-PCS-1", "PCS", "POWER", true);
+    temp = point(ac, "temp", "AC1.temp", "0.1");
+    mode = point(ac, "mode", "AC1.mode", "1");
+    point(breaker, "switch", "CAB1.sw", "1");
+    point(pcs, "power_kw", "PCS1.p", "1");
+
+    gateway = Mqtt5Client.builder().identifier("gw-test").serverHost(EMQX.getHost()).serverPort(EMQX.getMappedPort(1883)).buildAsync();
+    gateway.publishes(MqttGlobalPublishFilter.ALL, m -> toDevice.add(JSON.readTree(m.getPayloadAsBytes())));
+    gateway.connect().get(5, TimeUnit.SECONDS);
+    gateway.subscribeWith().topicFilter("park/GW-T1/commands").qos(MqttQos.AT_LEAST_ONCE).send().get(5, TimeUnit.SECONDS);
+    await(() -> link.connected());
+  }
+
+  @AfterEach
+  void clean() throws Exception {
+    if (gateway != null) gateway.disconnect().get(5, TimeUnit.SECONDS);
+    gateway = null;
+    db.update("DELETE FROM device_commands");
+    for (String t : List.of("point_latest", "point_readings", "point_hourly", "point_hours_dirty")) {
+      db.update("DELETE FROM " + t + " WHERE point_id IN (SELECT p.id FROM device_points p JOIN devices d ON d.id = p.device_id WHERE d.asset_no LIKE 'IT-%')");
+    }
+    db.update("DELETE FROM device_states WHERE device_id IN (SELECT id FROM devices WHERE asset_no LIKE 'IT-%')");
+    db.update("DELETE FROM device_points WHERE device_id IN (SELECT id FROM devices WHERE asset_no LIKE 'IT-%')");
+    db.update("DELETE FROM devices WHERE asset_no LIKE 'IT-%'");
+    db.update("DELETE FROM gateways");
+  }
+
+  long device(String no, String category, String subsystem, boolean controllable) {
+    return db.queryForObject("INSERT INTO devices (asset_no, point_code, name, category, subsystem_id, controllable) "
+        + "SELECT ?, ?, ?, ?, id, ? FROM subsystems WHERE code = ? RETURNING id", Long.class, no, no, "测试" + category, category,
+        controllable, subsystem);
+  }
+
+  long point(long device, String code, String address, String scale) {
+    return db.queryForObject("INSERT INTO device_points (device_id, code, name, unit, source_address, scale, gateway_id) "
+        + "VALUES (?, ?, ?, '℃', ?, ?::numeric, ?) RETURNING id", Long.class, device, code, code, address, scale, gatewayId);
+  }
+
+  static Map<String, Object> item(String address, Object value, OffsetDateTime at) {
+    Map<String, Object> m = new java.util.HashMap<>();
+    m.put("address", address);
+    m.put("value", value);
+    m.put("collectedAt", at.toString());
+    return m;
+  }
+
+  void publish(String code, String topic, Object body) throws Exception {
+    byte[] b = body instanceof String s ? s.getBytes() : JSON.writeValueAsBytes(body);
+    gateway.publishWith().topic("park/" + code + "/" + topic).qos(MqttQos.AT_LEAST_ONCE).payload(b).send().get(5, TimeUnit.SECONDS);
+  }
+
+  @SafeVarargs
+  final void readings(Map<String, Object>... items) throws Exception {
+    publish("GW-T1", "readings", Map.of("messageNo", key(), "items", Arrays.asList(items)));
+  }
+
+  static void await(Supplier<Boolean> ok) throws InterruptedException {
+    long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+    while (!ok.get()) {
+      if (System.nanoTime() > end) throw new AssertionError("等了 10 秒没等到");
+      Thread.sleep(50);
+    }
+  }
+
+  ReadingsReceived nextReadings() throws InterruptedException {
+    ReadingsReceived r = heard.readings.poll(10, TimeUnit.SECONDS);
+    assertThat(r).isNotNull();
+    return r;
+  }
+
+  static OffsetDateTime now() {
+    return OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
+  }
+
+  // ———— 读数 ————
+
+  @Test
+  void 读数存好_换算_设备变在线_页面收到推送() throws Exception {
+    Client c = boss();
+    Socket s = new Socket();
+    s.open(c, "[\"device\"]");
+    s.next();
+    OffsetDateTime at = now();
+    readings(item("AC1.temp", 235, at), item("AC1.mode", "HEAT", at), item("没登记", 1, at));
+    ReadingsReceived got = nextReadings();
+    assertThat(got.items()).hasSize(2).allMatch(r -> !r.backfilled() && r.deviceId() == ac);
+
+    JsonNode v = c.call("GET", "/devices/" + ac + "/latest", null).data();
+    assertThat(v.get("displayStatusText").asString()).isEqualTo("在线");
+    assertThat(v.at("/points/0/value").decimalValue()).isEqualByComparingTo("23.5");
+    assertThat(v.at("/points/0/qualityText").asString()).isEqualTo("正常");
+    assertThat(v.at("/points/1/text").asString()).isEqualTo("HEAT");
+    assertThat(v.at("/points/1/value").isNull()).isTrue();
+    assertThat(s.next()).contains("\"type\":\"state\"").contains("ONLINE").contains("在线");
+    assertThat(db.queryForObject("SELECT online FROM gateways WHERE id = ?", Boolean.class, gatewayId)).isTrue();
+  }
+
+  @Test
+  void 重发的不重复_补传的只进历史_旧数据不盖新数据() throws Exception {
+    OffsetDateTime at = now();
+    readings(item("AC1.temp", 200, at));
+    nextReadings();
+    readings(item("AC1.temp", 200, at)); // 同一条又来一次
+    OffsetDateTime old = at.minusHours(3);
+    readings(item("AC1.temp", 100, old), item("AC1.temp", 110, old.plusMinutes(1)));
+    ReadingsReceived got = nextReadings(); // 重复的那条没有通知
+    assertThat(got.items()).hasSize(2).allMatch(ReadingsReceived.Reading::backfilled);
+    readings(item("AC1.temp", 190, at.minusSeconds(30))); // 晚到一点的
+    nextReadings();
+    assertThat(db.queryForObject("SELECT value_num FROM point_latest WHERE point_id = ?", BigDecimal.class, temp)).isEqualByComparingTo("20");
+    assertThat(db.queryForObject("SELECT count(*) FROM point_readings WHERE point_id = ?", Integer.class, temp)).isEqualTo(4);
+  }
+
+  @Test
+  void 只有补传数据的设备不算在线() throws Exception {
+    readings(item("AC1.temp", 200, now().minusHours(2)));
+    nextReadings();
+    assertThat(boss().call("GET", "/devices/" + ac + "/latest", null).data().get("displayStatus").asString()).isEqualTo("UNKNOWN");
+    assertThat(db.queryForObject("SELECT count(*) FROM point_latest WHERE point_id = ?", Integer.class, temp)).isZero();
+  }
+
+  @Test
+  void 没测到存空_坏消息跳过_后面的照收() throws Exception {
+    OffsetDateTime at = now();
+    publish("GW-T1", "readings", "这不是 JSON");
+    publish("GW-没登记", "readings", Map.of("items", List.of(item("AC1.temp", 1, at))));
+    readings(item("AC1.temp", 5, at.plusHours(1)), item("AC1.temp", 5, at.minusDays(60)), item("AC1.temp", null, at),
+        Map.of("address", "AC1.temp", "value", 3, "collectedAt", "昨天"));
+    ReadingsReceived got = nextReadings();
+    assertThat(got.items()).singleElement().satisfies(r -> {
+      assertThat(r.value()).isNull();
+      assertThat(r.quality()).isEqualTo("MISSING");
+    });
+    JsonNode v = boss().call("GET", "/devices/" + ac + "/latest", null).data();
+    assertThat(v.at("/points/0/value").isNull()).isTrue();
+    assertThat(v.at("/points/0/qualityText").asString()).isEqualTo("缺测");
+    assertThat(v.get("displayStatus").asString()).isEqualTo("UNKNOWN"); // 没测到不算在线
+  }
+
+  @Test
+  void 历史曲线_小时汇总_没数据的时段是空的() throws Exception {
+    OffsetDateTime hour = now().truncatedTo(ChronoUnit.HOURS).minusHours(3);
+    List<Map<String, Object>> items = new ArrayList<>();
+    for (int i = 0; i < 60; i++) items.add(item("AC1.temp", 100 + i, hour.plusMinutes(i)));
+    items.add(item("AC1.temp", 500, hour.plusHours(2)));
+    publish("GW-T1", "readings", Map.of("items", items));
+    nextReadings();
+    ingest.rebuildHours();
+    assertThat(mapper.dirtyHours()).isZero();
+
+    Client c = boss();
+    String range = "startAt=" + hour + "&endAt=" + hour.plusHours(3);
+    JsonNode h = c.call("GET", "/points/" + temp + "/history?interval=hour&" + range, null).data();
+    assertThat(h.get("items").size()).isEqualTo(3);
+    assertThat(h.at("/items/0/min").decimalValue()).isEqualByComparingTo("10");
+    assertThat(h.at("/items/0/max").decimalValue()).isEqualByComparingTo("15.9");
+    assertThat(h.at("/items/0/avg").decimalValue()).isEqualByComparingTo("12.95");
+    assertThat(h.at("/items/1/avg").isNull()).isTrue();
+    assertThat(h.at("/items/1/qualityText").asString()).isEqualTo("缺测");
+    assertThat(db.queryForObject("SELECT good_count || '/' || expected_count FROM point_hourly WHERE point_id = ? AND hour_start = ?",
+        String.class, temp, hour)).isEqualTo("60/60");
+
+    readings(item("AC1.temp", 900, hour.plusSeconds(30))); // 补传一条，这个小时要重算
+    nextReadings();
+    ingest.rebuildHours();
+    assertThat(c.call("GET", "/points/" + temp + "/history?interval=hour&" + range, null).data().at("/items/0/max").decimalValue())
+        .isEqualByComparingTo("90");
+
+    JsonNode m = c.call("GET", "/points/" + temp + "/history?interval=minute&" + range, null).data();
+    assertThat(m.get("items").size()).isEqualTo(180);
+    assertThat(m.at("/items/59/avg").decimalValue()).isEqualByComparingTo("15.9");
+    assertThat(m.at("/items/60/avg").isNull()).isTrue();
+    assertThat(c.call("GET", "/points/" + temp + "/history?interval=minute&startAt=" + hour.minusDays(3) + "&endAt=" + hour, null)
+        .data().at("/fieldErrors/endAt").asString()).contains("24 小时");
+  }
+
+  // ———— 在线状态 ————
+
+  @Test
+  void 设备没声音是离线_网关断了是未知_告警和维修优先() throws Exception {
+    readings(item("AC1.temp", 200, now()));
+    nextReadings();
+    db.update("UPDATE device_states SET last_collected_at = now() - interval '10 minutes' WHERE device_id = ?", ac);
+    db.update("UPDATE gateways SET online_since = now() - interval '1 hour'");
+    states.refresh();
+    assertThat(status()).isEqualTo("OFFLINE");
+
+    db.update("UPDATE gateways SET last_seen_at = now() - interval '4 minutes'");
+    states.refresh();
+    assertThat(status()).isEqualTo("UNKNOWN");
+    JsonNode ba = boss().call("GET", "/subsystems", null).data().valueStream()
+        .filter(x -> x.get("code").asString().equals("BA")).findFirst().orElseThrow();
+    assertThat(ba.get("gatewayOnline").asBoolean()).isFalse();
+    assertThat(ba.get("onlineCount").asInt()).isZero();
+
+    control.changeOpenAlarms(ac, 1);
+    assertThat(status()).isEqualTo("ALARM");
+    control.changeOpenRepairs(ac, 1);
+    assertThat(status()).isEqualTo("REPAIRING");
+    readings(item("AC1.temp", 200, now()));
+    nextReadings();
+    assertThat(status()).isEqualTo("REPAIRING"); // 恢复上报也还在维修
+    control.changeOpenRepairs(ac, -1);
+    control.changeOpenAlarms(ac, -1);
+    control.changeOpenAlarms(ac, -1); // 多减一次也不会变成负数
+    assertThat(status()).isEqualTo("ONLINE");
+  }
+
+  String status() {
+    return db.queryForObject("SELECT display_status FROM v_device_state WHERE device_id = ?", String.class, ac);
+  }
+
+  // ———— 指令 ————
+
+  Reply command(Client c, long device, String command, Map<String, Object> params, String key) throws Exception {
+    Map<String, Object> body = new java.util.HashMap<>(Map.of("command", command, "reason", "测试"));
+    if (params != null) body.put("params", params);
+    return c.call("POST", "/devices/" + device + "/commands", body, "Idempotency-Key", key);
+  }
+
+  void online() {
+    db.update("UPDATE gateways SET online = true, last_seen_at = now(), online_since = now()");
+  }
+
+  @Test
+  void 指令发到网关_收到回执才算成功_连点只发一次() throws Exception {
+    online();
+    Client c = boss();
+    String k = key();
+    Reply r = command(c, ac, "SET_TEMP", Map.of("tempC", 24), k);
+    assertThat(r.code()).as(r.toString()).isZero();
+    String no = r.data().get("commandNo").asString();
+    assertThat(r.data().get("commandText").asString()).isEqualTo("设定温度 24℃");
+    assertThat(command(c, ac, "SET_TEMP", Map.of("tempC", 24), k).data().get("commandNo").asString()).isEqualTo(no);
+
+    JsonNode m = toDevice.poll(5, TimeUnit.SECONDS);
+    assertThat(m.get("commandNo").asString()).isEqualTo(no);
+    assertThat(m.get("pointCode").asString()).isEqualTo("IT-AC-1");
+    assertThat(m.at("/params/tempC").asInt()).isEqualTo(24);
+    assertThat(toDevice.poll(500, TimeUnit.MILLISECONDS)).isNull();
+    await(() -> result(no).equals("SENT"));
+
+    publish("GW-T1", "acks", Map.of("commandNo", no, "succeeded", true));
+    CommandFinished f = heard.finished.poll(5, TimeUnit.SECONDS);
+    assertThat(f.commandNo()).isEqualTo(no);
+    assertThat(f.succeeded()).isTrue();
+    JsonNode done = c.call("GET", "/device-commands/" + no, null).data();
+    assertThat(done.get("statusText").asString()).isEqualTo("执行成功");
+    assertThat(done.get("ackedAt").isNull()).isFalse();
+
+    publish("GW-T1", "acks", Map.of("commandNo", no, "succeeded", false)); // 结果只定一次
+    assertThat(heard.finished.poll(500, TimeUnit.MILLISECONDS)).isNull();
+    assertThat(result(no)).isEqualTo("SUCCEEDED");
+  }
+
+  String result(String no) {
+    return db.queryForObject("SELECT status FROM device_commands WHERE command_no = ?", String.class, no);
+  }
+
+  @Test
+  void 设备拒绝_没回应_别的网关冒充() throws Exception {
+    online();
+    db.update("INSERT INTO gateways (code, name, subsystem_id, secret_hash, online) SELECT 'GW-T2', '另一个', id, 'x', true FROM subsystems WHERE code = 'BA'");
+    Client c = boss();
+    String a = command(c, ac, "POWER_OFF", null, key()).data().get("commandNo").asString();
+    await(() -> result(a).equals("SENT"));
+    publish("GW-T2", "acks", Map.of("commandNo", a, "succeeded", true));
+    publish("GW-T1", "acks", Map.of("commandNo", a, "succeeded", false, "message", "设备正在检修"));
+    assertThat(heard.finished.poll(5, TimeUnit.SECONDS).failReason()).isEqualTo("设备正在检修");
+
+    String b = command(c, ac, "POWER_ON", null, key()).data().get("commandNo").asString();
+    await(() -> result(b).equals("SENT"));
+    commands.closeStale();
+    assertThat(result(b)).isEqualTo("SENT"); // 还没到时间
+    db.update("UPDATE device_commands SET sent_at = now() - interval '31 seconds' WHERE command_no = ?", b);
+    commands.closeStale();
+    assertThat(result(b)).isEqualTo("TIMEOUT");
+    CommandFinished f = heard.finished.poll(5, TimeUnit.SECONDS);
+    assertThat(f.succeeded()).isFalse();
+    assertThat(f.failReason()).isEqualTo("设备没有回应");
+  }
+
+  @Test
+  void 不该下的指令都拦住() throws Exception {
+    online();
+    Client c = boss();
+    assertThat(command(c, breaker, "POWER_OFF", null, key()).message()).isEqualTo("供配电设备只能看，不能远程操作");
+    assertThat(command(c, pcs, "STORAGE_PLAN", null, key()).message()).contains("供配电页");
+    assertThat(command(c, ac, "OPEN_DOOR", null, key()).data().at("/fieldErrors/command").asString()).contains("不支持");
+    assertThat(command(c, ac, "SET_TEMP", Map.of("tempC", 45), key()).data().at("/fieldErrors/params").asString())
+        .isEqualTo("温度要在 16 到 30℃ 之间");
+    assertThat(command(c, ac, "SET_TEMP", null, key()).code()).isEqualTo(40001);
+    db.update("UPDATE devices SET controllable = false WHERE id = ?", ac);
+    assertThat(command(c, ac, "POWER_ON", null, key()).code()).isEqualTo(40902);
+    db.update("UPDATE devices SET controllable = true WHERE id = ?", ac);
+    db.update("UPDATE gateways SET online = false");
+    assertThat(command(c, ac, "POWER_ON", null, key()).message()).isEqualTo("网关离线，指令发不出去");
+    assertThat(command(new Client().login("guard", PASSWORD), ac, "POWER_ON", null, key()).code()).isEqualTo(40301);
+    assertThat(db.queryForObject("SELECT count(*) FROM device_commands", Integer.class)).isZero();
+  }
+
+  @Test
+  void 储能计划由模块下发_参数原样带到_同一个编号只发一次() throws Exception {
+    online();
+    var plan = new DeviceControl.Command(pcs, "STORAGE_PLAN", Map.of("mode", "CHARGE", "powerKw", 200), "计划已确认",
+        "STORAGE_PLAN", 7L, "plan-7");
+    String no = control.send(plan);
+    assertThat(control.send(plan)).isEqualTo(no);
+    assertThat(toDevice.poll(5, TimeUnit.SECONDS).at("/params/mode").asString()).isEqualTo("CHARGE");
+    publish("GW-T1", "acks", Map.of("commandNo", no, "succeeded", true));
+    CommandFinished f = heard.finished.poll(5, TimeUnit.SECONDS);
+    assertThat(f.sourceType()).isEqualTo("STORAGE_PLAN");
+    assertThat(f.sourceId()).isEqualTo(7L);
+    assertThatThrownBy(() -> control.send(new DeviceControl.Command(ac, "SET_TEMP", Map.of("tempC", 20), "x", null, null, "plan-7")))
+        .hasMessageContaining("内容改过了");
+  }
+
+  // ———— 过闸和识别 ————
+
+  @Test
+  void 过闸和识别结果检查后通知别的模块() throws Exception {
+    String at = now().toString();
+    publish("GW-T1", "passages", Map.of("items", List.of(
+        Map.of("recordNo", "1", "gateCode", "G1", "direction", "上", "subjectType", "PERSON", "method", "CARD", "result", "PASSED", "passedAt", at),
+        Map.of("recordNo", "2", "gateCode", "G1", "direction", "IN", "subjectType", "PERSON", "method", "CARD", "result", "PASSED",
+            "personNo", "E001", "passedAt", at))));
+    PassageReceived p = (PassageReceived) heard.records.poll(5, TimeUnit.SECONDS);
+    assertThat(p.recordNo()).isEqualTo("2"); // 方向不对的那条没收
+    assertThat(p.source()).isEqualTo("GW-T1");
+    assertThat(p.plateNo()).isNull();
+
+    publish("GW-T1", "recognitions", Map.of("items", List.of(
+        Map.of("recordNo", "r1", "cameraChannelNo", "CH1", "algorithmCode", "SMOKE_FIRE", "resultCode", "FIRE", "confidencePct", 91.5,
+            "box", List.of(0.1, 0.2, 0.3, 0.4), "capturedAt", at))));
+    RecognitionReceived r = (RecognitionReceived) heard.records.poll(5, TimeUnit.SECONDS);
+    assertThat(r.confidencePct()).isEqualByComparingTo("91.5");
+    assertThat(r.box()).hasSize(4);
+  }
+
+  // ———— 网关 ————
+
+  @Test
+  void 网关密钥只给一次_重置后旧的失效_只能管自己的主题() throws Exception {
+    Client c = boss();
+    Reply made = c.call("POST", "/gateways", Map.of("code", "GW-NEW", "name", "新网关", "subsystemCode", "FIRE"));
+    String secret = made.data().get("secret").asString();
+    String id = made.data().at("/gateway/id").asString();
+    assertThat(c.call("GET", "/gateways", null).toString()).doesNotContain(secret).doesNotContain("secretHash");
+    assertThat(c.call("POST", "/gateways", Map.of("code", "GW-NEW", "name", "重复", "subsystemCode", "FIRE")).code()).isEqualTo(40903);
+
+    JsonNode ok = login("GW-NEW", secret);
+    assertThat(ok.get("result").asString()).isEqualTo("allow");
+    assertThat(ok.toString()).contains("park/GW-NEW/readings").contains("\"deny\"").doesNotContain("GW-T1");
+    assertThat(login("GW-NEW", "猜的").get("result").asString()).isEqualTo("deny");
+    assertThat(login("park-server", "server-pass").toString()).contains("park/#");
+    assertThat(login("park-server", "x").get("result").asString()).isEqualTo("deny");
+
+    String next = c.call("POST", "/gateways/" + id + "/reset-secret", null).data().get("secret").asString();
+    assertThat(login("GW-NEW", secret).get("result").asString()).isEqualTo("deny");
+    assertThat(login("GW-NEW", next).get("result").asString()).isEqualTo("allow");
+
+    assertThat(c.call("DELETE", "/gateways/" + gatewayId, null).message()).contains("还有测点");
+    assertThat(c.call("DELETE", "/gateways/" + id, null).code()).isZero();
+    assertThat(login("GW-NEW", next).get("result").asString()).isEqualTo("deny");
+    assertThat(new Client().login("guard", PASSWORD).call("GET", "/gateways", null).code()).isEqualTo(40301);
+    assertThat(db.queryForObject("SELECT count(*) FROM operation_logs WHERE detail LIKE '%' || ? || '%'", Integer.class, secret)).isZero();
+  }
+
+  JsonNode login(String user, String password) throws Exception {
+    return JSON.readTree(new Client().raw("POST", "/mqtt/login", Map.of("username", user, "password", password)).body());
+  }
+
+  @Test
+  void 连接断了自己重连_断开时的读数不丢() throws Exception {
+    // 冒用平台的编号连一下，把平台挤掉，收到的消息不确认；平台重连后应当重新收到
+    Mqtt5AsyncClient other = Mqtt5Client.builder().identifier("park-server").serverHost(EMQX.getHost())
+        .serverPort(EMQX.getMappedPort(1883)).buildAsync();
+    BlockingQueue<Object> taken = new LinkedBlockingQueue<>();
+    other.publishes(MqttGlobalPublishFilter.ALL, taken::add, true);
+    other.connectWith().cleanStart(false).sessionExpiryInterval(3600).send().get(5, TimeUnit.SECONDS);
+    readings(item("AC1.temp", 211, now()));
+    assertThat(nextReadings().items().getFirst().value()).isEqualByComparingTo("21.1");
+
+    // 消息服务把会话也清了，重连后要重新订阅
+    await(() -> link.connected());
+    EMQX.execInContainer("emqx", "ctl", "clients", "kick", "park-server");
+    await(() -> !link.connected());
+    await(() -> link.connected());
+    for (int i = 0; i < 10 && heard.readings.isEmpty(); i++) {
+      readings(item("AC1.temp", 212, now()));
+      Thread.sleep(500);
+    }
+    assertThat(nextReadings().items().getFirst().value()).isEqualByComparingTo("21.2");
+  }
+}

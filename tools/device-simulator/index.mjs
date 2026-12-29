@@ -1,0 +1,230 @@
+// 设备模拟器：扮演所有网关，按开发库里登记的测点发数、收指令、回执。只用于开发和测试。
+// 用法见 README.md
+import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { createServer } from 'node:http'
+import { pathToFileURL } from 'node:url'
+import mqtt from 'mqtt'
+import { electric, initialDevice, Storage, valueOf, warm } from './model.mjs'
+
+const MIN = 60_000
+const CHUNK = 400
+
+function rows(database, text) {
+  const out = execFileSync(
+    'docker',
+    ['compose', '-f', 'deploy/compose.yml', 'exec', '-T', 'postgres', 'psql', '-U', 'park', '-d', database, '-v', 'ON_ERROR_STOP=1', '-qtAc', `SELECT coalesce(json_agg(x), '[]') FROM (${text}) x`],
+    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+  )
+  return JSON.parse(out)
+}
+
+const iso = (t) => new Date(t).toISOString()
+const round = (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)
+
+/**
+ * @param history 启动时补发过去几小时的数据
+ * @param passages 有出入口和人员档案时，每半分钟造一条过闸记录
+ * @returns 可以在测试里直接控制的对象，方法和网页接口一样
+ */
+export async function startSimulator({ url = 'mqtt://127.0.0.1:1883', prefix = 'park', database = 'park', port = 8090, history = 0, passages = false, log = () => {} } = {}) {
+  const points = rows(database, `SELECT g.code AS gateway, p.source_address AS address, p.code, d.point_code, d.category
+    FROM device_points p JOIN devices d ON d.id = p.device_id JOIN gateways g ON g.id = p.gateway_id
+    WHERE p.deleted_at IS NULL AND d.deleted_at IS NULL AND g.deleted_at IS NULL AND p.source_address IS NOT NULL ORDER BY p.id`)
+  const gateways = rows(database, 'SELECT code FROM gateways WHERE deleted_at IS NULL').map((g) => g.code)
+  const devices = new Map()
+  for (const p of points) if (!devices.has(p.point_code)) devices.set(p.point_code, initialDevice(p))
+  const storage = new Storage()
+  const fixed = new Map() // 测点地址 -> 固定值，用来造异常
+  const silent = new Set() // 不上报的设备
+  const down = new Map() // 断网的网关 -> 攒着没发的消息
+  let ackMode = 'ok' // ok 执行；fail 拒绝；silent 不回应
+
+  // 每个网关一个连接，和真的一样
+  const clients = {}
+  await Promise.all(gateways.map(async (code) => {
+    const c = await mqtt.connectAsync(url, { protocolVersion: 5, clientId: `${prefix}-sim-${code}`, username: code, password: 'Park-dev-gateway' })
+    c.on('message', (_, body) => onCommand(code, JSON.parse(body)).catch((e) => log('指令处理出错：' + e.message)))
+    await c.subscribeAsync(`${prefix}/${code}/commands`, { qos: 1 })
+    clients[code] = c
+  }))
+
+  const publish = (code, topic, body) => clients[code].publishAsync(`${prefix}/${code}/${topic}`, JSON.stringify(body), { qos: 1 })
+  async function sendReadings(code, items) {
+    for (let i = 0; i === 0 || i < items.length; i += CHUNK) {
+      const m = { messageNo: randomUUID(), items: items.slice(i, i + CHUNK) }
+      if (down.has(code)) down.get(code).push(m)
+      else await publish(code, 'readings', m)
+    }
+  }
+  function sample(t, list = points) {
+    const e = electric(t, storage)
+    const out = {}
+    for (const p of list) {
+      if (silent.has(p.point_code)) continue
+      const value = fixed.has(p.address) ? fixed.get(p.address) : valueOf(p, t, e, storage, devices.get(p.point_code))
+      if (value === undefined) continue
+      ;(out[p.gateway] ??= []).push({ address: p.address, value: round(value), quality: value === null ? 'MISSING' : 'GOOD', collectedAt: iso(t) })
+    }
+    return out
+  }
+  async function tick(t = Date.now()) {
+    storage.step(t)
+    devices.forEach(warm)
+    const out = sample(t)
+    for (const code of gateways) await sendReadings(code, out[code] || []) // 没读数也发空的，表示网关还在
+  }
+  /** 马上补报一台设备，页面不用等下一分钟 */
+  async function report(pointCode) {
+    const out = sample(Date.now(), points.filter((p) => p.point_code === pointCode))
+    for (const [code, items] of Object.entries(out)) await sendReadings(code, items)
+  }
+
+  async function onCommand(gateway, c) {
+    log(`${gateway} 收到指令 ${c.commandNo} ${c.pointCode} ${c.command} ${JSON.stringify(c.params)}`)
+    if (Date.parse(c.expiresAt) < Date.now() || ackMode === 'silent') return
+    const d = devices.get(c.pointCode)
+    let problem = ackMode === 'fail' ? '设备拒绝执行' : d ? null : '网关里没有这台设备'
+    if (!problem) problem = apply(d, c)
+    await publish(gateway, 'acks', { commandNo: c.commandNo, succeeded: !problem, message: problem })
+    if (problem) return
+    await report(c.pointCode)
+    if (c.command === 'OPEN_DOOR') setTimeout(() => report(c.pointCode).catch(() => {}), 5200)
+  }
+  function apply(d, { command, params: p }) {
+    switch (command) {
+      case 'POWER_ON': d.on = true; return null
+      case 'POWER_OFF': d.on = false; return null
+      case 'SET_TEMP': d.set = p.tempC; return null
+      case 'SET_MODE': d.mode = p.mode; return null
+      case 'SET_FAN': d.fan = p.speed; return null
+      case 'SET_BRIGHTNESS': d.bright = p.brightnessPct; d.on = p.brightnessPct > 0; return null
+      case 'OPEN_DOOR': d.openUntil = Date.now() + 5000; return null
+      case 'STORAGE_PLAN': storage.plans.push(p); return null
+      case 'STORAGE_PLAN_CANCEL': {
+        const left = storage.plans.filter((x) => x.planNo !== p.planNo)
+        if (left.length === storage.plans.length) return '没有这个计划'
+        storage.plans = left
+        return null
+      }
+      default: return '不支持这条指令'
+    }
+  }
+
+  // ———— 过闸 ————
+  const inside = new Set()
+  async function pass() {
+    const gates = rows(database, 'SELECT code, type FROM gates WHERE deleted_at IS NULL')
+    const people = rows(database, 'SELECT person_no FROM people WHERE deleted_at IS NULL')
+    const vehicles = rows(database, 'SELECT plate_no FROM vehicles WHERE deleted_at IS NULL')
+    const gate = gates[Math.floor(Math.random() * gates.length)]
+    const who = gate && (gate.type === 'VEHICLE' ? vehicles : people)
+    if (!who?.length) return
+    const x = who[Math.floor(Math.random() * who.length)]
+    const id = x.plate_no || x.person_no
+    const out = inside.delete(id)
+    if (!out) inside.add(id)
+    await passage({ gateCode: gate.code, direction: out ? 'OUT' : 'IN', subjectType: x.plate_no ? 'VEHICLE' : 'PERSON', method: x.plate_no ? 'PLATE' : Math.random() < 0.7 ? 'FACE' : 'CARD', result: 'PASSED', personNo: x.person_no, plateNo: x.plate_no })
+  }
+  const passage = (p) => publish(p.subjectType === 'VEHICLE' ? 'GW-PARKING' : 'GW-ACCESS', 'passages', { messageNo: randomUUID(), items: [{ recordNo: randomUUID(), passedAt: iso(Date.now()), ...p }] })
+  const recognition = (r) => publish('GW-SECURITY', 'recognitions', { messageNo: randomUUID(), items: [{ recordNo: randomUUID(), capturedAt: iso(Date.now()), ...r }] })
+
+  /** 补发过去的数据：供配电和电表每分钟一条，其他每半小时一条。攒成大包发，免得消息太多把队列挤满 */
+  async function sendHistory(hours) {
+    const end = Math.floor(Date.now() / MIN) * MIN
+    const main = points.filter((p) => /POWER|ENERGY/.test(p.gateway))
+    const packs = {}
+    const flush = async (least) => {
+      for (const [code, items] of Object.entries(packs)) while (items.length > least) await publish(code, 'readings', { messageNo: randomUUID(), items: items.splice(0, 2000) })
+    }
+    for (let t = end - hours * 60 * MIN, i = 0; t < end; t += MIN, i++) {
+      const out = sample(t, i % 30 === 0 ? points : main)
+      for (const [code, items] of Object.entries(out)) (packs[code] ??= []).push(...items)
+      await flush(2000)
+    }
+    await flush(0)
+    log(`补发了过去 ${hours} 小时的数据`)
+  }
+
+  const control = {
+    points,
+    tick,
+    report,
+    storage,
+    passage,
+    recognition,
+    /** 把一个测点固定成某个值。value 传 null 表示测不到，传 undefined 恢复 */
+    async set(address, value) {
+      const p = points.find((x) => x.address === address)
+      if (!p) throw new Error('没有这个测点地址：' + address)
+      if (value === undefined) fixed.delete(address)
+      else fixed.set(address, value)
+      await report(p.point_code)
+    },
+    deviceOffline: (pointCode, offline = true) => void (offline ? silent.add(pointCode) : silent.delete(pointCode)),
+    /** 网关断网，期间的读数攒着；恢复后先补发 */
+    async gatewayOnline(code, online) {
+      if (!online) return void (down.has(code) || down.set(code, []))
+      const kept = down.get(code) || []
+      down.delete(code)
+      for (const m of kept) await publish(code, 'readings', m)
+    },
+    setAckMode: (mode) => void (ackMode = mode),
+    async stop() {
+      timers.forEach(clearInterval)
+      clearTimeout(first)
+      server?.close()
+      await Promise.all(Object.values(clients).map((c) => c.endAsync()))
+    },
+  }
+
+  const actions = {
+    '/set': (b) => control.set(b.address, 'value' in b ? b.value : undefined),
+    '/device': (b) => control.deviceOffline(b.pointCode, b.offline),
+    '/gateway': (b) => control.gatewayOnline(b.code, b.online),
+    '/acks': (b) => control.setAckMode(b.mode),
+    '/passage': passage,
+    '/recognition': recognition,
+    '/tick': () => tick(),
+  }
+  const server = port === null ? null : createServer(async (req, res) => {
+    const reply = (code, body) => res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(body))
+    try {
+      let text = ''
+      for await (const c of req) text += c
+      if (req.method === 'GET') return reply(200, { points: points.length, devices: devices.size, fixed: Object.fromEntries(fixed), silent: [...silent], down: [...down.keys()], ackMode, soc: storage.soc, plans: storage.plans })
+      if (!actions[req.url]) return reply(404, { message: '没有这个操作，看 README.md' })
+      await actions[req.url](text ? JSON.parse(text) : {})
+      reply(200, { ok: true })
+    } catch (e) {
+      reply(400, { message: e.message })
+    }
+  }).listen(port, '127.0.0.1')
+
+  await tick()
+  const timers = []
+  const first = setTimeout(() => {
+    const run = () => tick().catch((e) => log('发送出错：' + e.message))
+    run()
+    timers.push(setInterval(run, MIN))
+  }, MIN - (Date.now() % MIN))
+  if (passages) timers.push(setInterval(() => pass().catch((e) => log('过闸出错：' + e.message)), 30_000))
+  if (history) await sendHistory(history)
+  return control
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+  const arg = (name, value) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1] ?? value
+  const log = (m) => console.log(new Date().toLocaleTimeString('zh-CN', { hour12: false }), m)
+  const s = await startSimulator({
+    url: process.env.PARK_MQTT_URL || undefined,
+    prefix: process.env.PARK_MQTT_PREFIX || undefined,
+    database: arg('database', 'park'),
+    port: +arg('port', 8090),
+    history: +arg('history', 0),
+    passages: true,
+    log,
+  })
+  log(`在跑：${s.points.length} 个测点，每分钟一次。控制口 http://127.0.0.1:${arg('port', 8090)}`)
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => s.stop().finally(() => process.exit(0)))
+}

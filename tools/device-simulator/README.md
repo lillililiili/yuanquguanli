@@ -1,0 +1,34 @@
+# 设备模拟器
+
+扮演所有网关：每分钟给登记过的测点发数，收指令，回执。只用于开发和测试，数字都是算出来的，不是现场数据。
+
+## 启动
+
+先起依赖服务和后端，再在根目录运行：
+
+- `npm run simulator`：只发实时数据
+- `npm run simulator -- --history=24`：先补发过去 24 小时，曲线有内容可看
+
+## 造异常
+
+控制口是 `http://127.0.0.1:8090`。GET 看当前状态，POST 改：
+
+| 地址 | 内容 | 效果 |
+| :--- | :--- | :--- |
+| `/set` | `{"address":"P1-TR2.oil_temp_c","value":96}` | 固定成这个值；`value` 写 `null` 是测不到；不写 `value` 是恢复 |
+| `/device` | `{"pointCode":"B1-F1-AC1","offline":true}` | 这台设备不再上报，约 3 分钟后显示离线 |
+| `/gateway` | `{"code":"GW-BA","online":false}` | 网关断网，约 3 分钟后下面的设备显示未知；改回 `true` 会补传 |
+| `/acks` | `{"mode":"fail"}` | 指令被拒绝；`silent` 是不回应；`ok` 是恢复 |
+| `/passage` | `{"gateCode":"…","direction":"IN","subjectType":"PERSON","method":"CARD","result":"PASSED","personNo":"…"}` | 过一次闸 |
+| `/recognition` | `{"cameraChannelNo":"…","algorithmCode":"…","resultCode":"…","confidencePct":90}` | 识别到一次 |
+| `/tick` | 不用填 | 马上发一轮 |
+
+测点地址是“点位编号.测点代码”，清单在 `server/src/main/resources/db/devdata/R__m03_gateways_points.sql`。
+
+## 数字之间的关系
+
+- 7 路出线之和 = 两个计量柜 + 光伏 + 储能。储能正数是放电，负数是充电。
+- 园区总表的增量 = 园区负荷。电表只增不减，重启也不会变小。
+- 给空调、照明下指令会改它自己的读数，不会改电表。
+
+在真浏览器测试里可以直接用：`import { startSimulator } from '../tools/device-simulator/index.mjs'`。

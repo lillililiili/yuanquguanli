@@ -18,3 +18,7 @@ park:
     bucket: park
     access-key: park_local
     secret-key: park_local_secret
+  mqtt:
+    url: mqtt://127.0.0.1:1883
+    username: park-server
+    password: park_local
