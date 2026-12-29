@@ -35,7 +35,7 @@ CREATE FUNCTION ensure_point_partition(d date) RETURNS boolean LANGUAGE plpgsql 
 DECLARE t text := 'point_readings_' || to_char(d, 'YYYYMMDD');
 BEGIN
   IF to_regclass(t) IS NOT NULL THEN RETURN false; END IF;
-  PERFORM pg_advisory_xact_lock(202612291900);
+  PERFORM pg_advisory_xact_lock(202612291910);
   IF to_regclass(t) IS NOT NULL THEN RETURN false; END IF; -- 等锁的时候别人建好了
   EXECUTE format('CREATE TABLE %I PARTITION OF point_readings FOR VALUES FROM (%L) TO (%L)', t,
     d::timestamp AT TIME ZONE 'Asia/Shanghai', (d + 1)::timestamp AT TIME ZONE 'Asia/Shanghai');

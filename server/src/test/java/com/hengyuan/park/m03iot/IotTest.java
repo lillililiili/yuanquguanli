@@ -89,6 +89,7 @@ class IotTest extends ApiTestBase {
   @Autowired MqttLink link;
   @Autowired DeviceStates states;
   @Autowired CommandService commands;
+  @Autowired DeviceControl control;
   @Autowired IotMapper mapper;
   @Autowired ReadingIngest ingest;
 
@@ -306,16 +307,16 @@ class IotTest extends ApiTestBase {
     assertThat(ba.get("gatewayOnline").asBoolean()).isFalse();
     assertThat(ba.get("onlineCount").asInt()).isZero();
 
-    commands.changeOpenAlarms(ac, 1);
+    control.changeOpenAlarms(ac, 1);
     assertThat(status()).isEqualTo("ALARM");
-    commands.changeOpenRepairs(ac, 1);
+    control.changeOpenRepairs(ac, 1);
     assertThat(status()).isEqualTo("REPAIRING");
     readings(item("AC1.temp", 200, now()));
     nextReadings();
     assertThat(status()).isEqualTo("REPAIRING"); // 恢复上报也还在维修
-    commands.changeOpenRepairs(ac, -1);
-    commands.changeOpenAlarms(ac, -1);
-    commands.changeOpenAlarms(ac, -1); // 多减一次也不会变成负数
+    control.changeOpenRepairs(ac, -1);
+    control.changeOpenAlarms(ac, -1);
+    control.changeOpenAlarms(ac, -1); // 多减一次也不会变成负数
     assertThat(status()).isEqualTo("ONLINE");
   }
 
@@ -417,14 +418,14 @@ class IotTest extends ApiTestBase {
     online();
     var plan = new DeviceControl.Command(pcs, "STORAGE_PLAN", Map.of("mode", "CHARGE", "powerKw", 200), "计划已确认",
         "STORAGE_PLAN", 7L, "plan-7");
-    String no = commands.send(plan);
-    assertThat(commands.send(plan)).isEqualTo(no);
+    String no = control.send(plan);
+    assertThat(control.send(plan)).isEqualTo(no);
     assertThat(toDevice.poll(5, TimeUnit.SECONDS).at("/params/mode").asString()).isEqualTo("CHARGE");
     publish("GW-T1", "acks", Map.of("commandNo", no, "succeeded", true));
     CommandFinished f = heard.finished.poll(5, TimeUnit.SECONDS);
     assertThat(f.sourceType()).isEqualTo("STORAGE_PLAN");
     assertThat(f.sourceId()).isEqualTo(7L);
-    assertThatThrownBy(() -> commands.send(new DeviceControl.Command(ac, "SET_TEMP", Map.of("tempC", 20), "x", null, null, "plan-7")))
+    assertThatThrownBy(() -> control.send(new DeviceControl.Command(ac, "SET_TEMP", Map.of("tempC", 20), "x", null, null, "plan-7")))
         .hasMessageContaining("内容改过了");
   }
 

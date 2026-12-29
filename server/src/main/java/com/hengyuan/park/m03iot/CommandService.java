@@ -6,7 +6,7 @@ import com.hengyuan.park.common.auth.Auth;
 import com.hengyuan.park.common.auth.CurrentUser;
 import com.hengyuan.park.common.auth.Permission;
 import com.hengyuan.park.common.contract.CommandFinished;
-import com.hengyuan.park.common.contract.DeviceControl;
+import com.hengyuan.park.common.contract.DeviceControl.Command;
 import com.hengyuan.park.common.db.AfterCommit;
 import com.hengyuan.park.common.json.JsonConfig;
 import com.hengyuan.park.common.ws.PushHub;
@@ -30,7 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** 给设备下指令。存一条记录，提交后发给网关，等回执；等不到就算超时。 */
 @Service
-class CommandService implements DeviceControl {
+class CommandService {
   private static final Logger log = LoggerFactory.getLogger(CommandService.class);
   /** 从发出算起，多久没回执算超时。消息过了这个时间网关也不会再收到。 */
   static final int TIMEOUT_SECONDS = 30;
@@ -45,23 +45,20 @@ class CommandService implements DeviceControl {
       OffsetDateTime expiresAt) {}
 
   private final IotMapper mapper;
-  private final DeviceStates states;
   private final ObjectProvider<MqttLink> mqtt;
   private final PushHub push;
   private final ApplicationEventPublisher events;
   private final JsonMapper json;
 
-  CommandService(IotMapper mapper, DeviceStates states, ObjectProvider<MqttLink> mqtt, PushHub push,
+  CommandService(IotMapper mapper, ObjectProvider<MqttLink> mqtt, PushHub push,
       ApplicationEventPublisher events, JsonMapper json) {
     this.mapper = mapper;
-    this.states = states;
     this.mqtt = mqtt;
     this.push = push;
     this.events = events;
     this.json = json;
   }
 
-  @Override
   @Transactional
   public String send(Command c) {
     CommandRow old = mapper.commandByKey(c.idempotencyKey());
@@ -162,15 +159,5 @@ class CommandService implements DeviceControl {
   private void pushView(String no) {
     CommandView v = view(no);
     push.publish("device", "command", no, v, u -> u.can(Permission.DEVICE_CONTROL));
-  }
-
-  @Override
-  public void changeOpenAlarms(long deviceId, int delta) {
-    states.changeCounts(deviceId, delta, 0);
-  }
-
-  @Override
-  public void changeOpenRepairs(long deviceId, int delta) {
-    states.changeCounts(deviceId, 0, delta);
   }
 }
