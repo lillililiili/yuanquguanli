@@ -95,7 +95,7 @@ class PowerTest extends ApiTestBase {
   }
 
   Client as(String name) throws Exception {
-    return new Client() {}.login(name, PASSWORD);
+    return new Client().login(name, PASSWORD);
   }
 
   static OffsetDateTime now() {
@@ -452,7 +452,7 @@ class PowerTest extends ApiTestBase {
   @Test
   void 收到读数就推送给看供配电的人() throws Exception {
     Client c = dispatcher();
-    Socket s = new Socket() {};
+    Socket s = new Socket();
     s.open(c, "[\"power\"]");
     s.next();
     send(r("M1.POWER_KW", "1", now()));
