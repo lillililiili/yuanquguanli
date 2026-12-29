@@ -31,7 +31,7 @@ class ThirdPartyRecords {
   }
 
   void passages(String gateway, JsonNode items) {
-    each(gateway, "过闸记录", items, i -> new PassageReceived(gateway, must(i, "recordNo"), must(i, "gateCode"),
+    each(gateway, "过闸记录", "recordNo", items, i -> new PassageReceived(gateway, must(i, "recordNo"), must(i, "gateCode"),
         oneOf(i, "direction", Set.of("IN", "OUT")), oneOf(i, "subjectType", Set.of("PERSON", "VEHICLE")),
         oneOf(i, "method", Set.of("FACE", "CARD", "PLATE", "VISITOR_QR")), oneOf(i, "result", Set.of("PASSED", "DENIED", "ALARM")),
         text(i, "denyReason"), text(i, "personNo"), text(i, "visitToken"), text(i, "plateNo"), text(i, "spaceNo"),
@@ -39,7 +39,7 @@ class ThirdPartyRecords {
   }
 
   void recognitions(String gateway, JsonNode items) {
-    each(gateway, "识别结果", items, i -> {
+    each(gateway, "识别结果", "recordNo", items, i -> {
       JsonNode c = i.path("confidencePct");
       BigDecimal confidence = c.isNumber() ? c.decimalValue() : null;
       if (confidence != null && (confidence.signum() < 0 || confidence.compareTo(new BigDecimal(100)) > 0)) {
@@ -50,44 +50,63 @@ class ThirdPartyRecords {
     });
   }
 
-  private interface Reader {
+  interface Reader {
     Object read(JsonNode item);
   }
 
-  private void each(String gateway, String what, JsonNode items, Reader reader) {
+  /** 一条一条处理，坏的记日志跳过。noField 是编号那一项的名字，写日志用。 */
+  void each(String gateway, String what, String noField, JsonNode items, Reader reader) {
     for (JsonNode i : items) {
       try {
         events.publishEvent(reader.read(i));
       } catch (DataAccessResourceFailureException | TransientDataAccessException | TransactionException e) {
         throw e;
-      } catch (IllegalArgumentException | DateTimeParseException e) {
-        log.warn("网关 {} 的{}没有收：{}", gateway, what, e.getMessage());
+      } catch (IllegalArgumentException e) {
+        log.warn("网关 {} 的{} {} 没有收：{}", gateway, what, i.path(noField).asString("（没有编号）"), e.getMessage());
       } catch (RuntimeException e) {
-        log.error("网关 {} 的{}处理失败，已跳过 {}", gateway, what, text(i, "recordNo"), e);
+        log.error("网关 {} 的{}处理失败，已跳过 {}", gateway, what, i.path(noField).asString(""), e);
       }
     }
   }
 
   private static String text(JsonNode i, String field) {
+    return text(i, field, 200);
+  }
+
+  private static String text(JsonNode i, String field, int max) {
     String s = i.path(field).asString("").strip();
-    if (s.length() > 200) throw new IllegalArgumentException(field + " 太长");
+    if (s.length() > max) throw new IllegalArgumentException(field + " 太长");
     return s.isEmpty() ? null : s;
   }
 
-  private static String must(JsonNode i, String field) {
-    String s = text(i, field);
+  static String must(JsonNode i, String field) {
+    return must(i, field, 200);
+  }
+
+  static String must(JsonNode i, String field, int max) {
+    String s = text(i, field, max);
     if (s == null) throw new IllegalArgumentException("缺少 " + field);
     return s;
   }
 
-  private static String oneOf(JsonNode i, String field, Set<String> allowed) {
+  static String oneOf(JsonNode i, String field, Set<String> allowed) {
     String s = must(i, field);
     if (!allowed.contains(s)) throw new IllegalArgumentException(field + " 不认识：" + s);
     return s;
   }
 
-  private static OffsetDateTime time(JsonNode i, String field) {
-    OffsetDateTime t = OffsetDateTime.parse(must(i, field));
+  static OffsetDateTime zoned(JsonNode i, String field) {
+    String s = must(i, field);
+    try {
+      return OffsetDateTime.parse(s);
+    } catch (DateTimeParseException e) {
+      throw new IllegalArgumentException(field + " 不是带时区的时间：" + s);
+    }
+  }
+
+  /** 已经发生的时间，不能比现在晚。 */
+  static OffsetDateTime time(JsonNode i, String field) {
+    OffsetDateTime t = zoned(i, field);
     if (t.isAfter(OffsetDateTime.now().plus(ReadingIngest.FAST))) throw new IllegalArgumentException(field + " 比平台时间快，请校准时钟");
     return t;
   }

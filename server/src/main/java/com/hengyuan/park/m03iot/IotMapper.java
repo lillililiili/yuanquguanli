@@ -222,15 +222,20 @@ interface IotMapper {
       Boolean controllable, Long gatewayId, String gatewayCode, Boolean gatewayOnline) {}
 
   /** 设备归哪个网关看测点配置；几个网关都有时，用最近上报的那个。 */
-  @Select("""
+  String TARGET = """
       SELECT d.device_id AS id, d.asset_no, d.point_code, d.name, d.category, d.subsystem_code, d.controllable,
         g.id AS gateway_id, g.code AS gateway_code, g.online AS gateway_online
       FROM v_device_state d LEFT JOIN device_states s ON s.device_id = d.device_id
         LEFT JOIN LATERAL (SELECT g.* FROM gateways g JOIN v_device_point p ON p.gateway_id = g.id
           WHERE p.device_id = d.device_id AND g.deleted_at IS NULL
           ORDER BY (g.id = s.gateway_id) DESC NULLS LAST, g.id LIMIT 1) g ON true
-      WHERE d.device_id = #{deviceId}""")
+      """;
+
+  @Select(TARGET + "WHERE d.device_id = #{deviceId}")
   Target target(@Param("deviceId") long deviceId);
+
+  @Select(TARGET + "WHERE d.point_code = #{pointCode}")
+  Target targetByPoint(@Param("pointCode") String pointCode);
 
   record CommandRow(Long id, String commandNo, Long deviceId, String deviceName, String command, String params, String reason,
       CommandStatus status, String requestedByName, OffsetDateTime sentAt, OffsetDateTime ackedAt, String failReason,

@@ -7,9 +7,11 @@ import com.hengyuan.park.ApiTestBase;
 import com.hengyuan.park.common.auth.Tokens;
 import com.hengyuan.park.common.contract.CommandFinished;
 import com.hengyuan.park.common.contract.DeviceControl;
+import com.hengyuan.park.common.contract.ForecastReceived;
 import com.hengyuan.park.common.contract.PassageReceived;
 import com.hengyuan.park.common.contract.ReadingsReceived;
 import com.hengyuan.park.common.contract.RecognitionReceived;
+import com.hengyuan.park.common.contract.StrategySuggested;
 import com.hivemq.client.mqtt.MqttGlobalPublishFilter;
 import com.hivemq.client.mqtt.datatypes.MqttQos;
 import com.hivemq.client.mqtt.mqtt5.Mqtt5AsyncClient;
@@ -21,6 +23,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
@@ -83,6 +86,16 @@ class IotTest extends ApiTestBase {
     void on(RecognitionReceived e) {
       records.add(e);
     }
+
+    @EventListener
+    void on(ForecastReceived e) {
+      records.add(e);
+    }
+
+    @EventListener
+    void on(StrategySuggested e) {
+      records.add(e);
+    }
   }
 
   @Autowired Heard heard;
@@ -130,6 +143,7 @@ class IotTest extends ApiTestBase {
     if (gateway != null) gateway.disconnect().get(5, TimeUnit.SECONDS);
     gateway = null;
     db.update("DELETE FROM device_commands");
+    for (String t : List.of("load_forecasts", "leave_forecasts", "peak_strategies")) db.update("DELETE FROM " + t);
     for (String t : List.of("point_latest", "point_readings", "point_hourly", "point_hours_dirty")) {
       db.update("DELETE FROM " + t + " WHERE point_id IN (SELECT p.id FROM device_points p JOIN devices d ON d.id = p.device_id WHERE d.asset_no LIKE 'IT-%')");
     }
@@ -451,6 +465,95 @@ class IotTest extends ApiTestBase {
     assertThat(r.box()).hasSize(4);
   }
 
+  // ———— 算法服务的预测和削峰方案 ————
+
+  /** 改掉一项，null 是去掉这一项。 */
+  static Map<String, Object> with(Map<String, Object> base, String field, Object value) {
+    Map<String, Object> m = new HashMap<>(base);
+    if (value == null) m.remove(field);
+    else m.put(field, value);
+    return m;
+  }
+
+  int count(String table) {
+    return db.queryForObject("SELECT count(*) FROM " + table, Integer.class);
+  }
+
+  @Test
+  void 预测存到负荷和离园两张表_重发不重复_坏的不收() throws Exception {
+    OffsetDateTime at = now().truncatedTo(ChronoUnit.HOURS).plusHours(1);
+    Map<String, Object> load = Map.of("batchNo", "L1", "kind", "LOAD", "modelName", "负荷模型", "generatedAt", now().toString(),
+        "points", List.of(Map.of("time", at.toString(), "value", 812.5), Map.of("time", at.plusMinutes(15).toString(), "value", 905)));
+    List<Object> many = new ArrayList<>();
+    for (int i = 0; i <= 1500; i++) many.add(Map.of("time", at.plusMinutes(i).toString(), "value", 1));
+    List<Map<String, Object>> bad = List.of(with(load, "kind", "WEATHER"), with(load, "batchNo", null), with(load, "points", List.of()),
+        with(load, "points", many), with(load, "generatedAt", now().plusHours(1).toString()),
+        with(load, "points", List.of(Map.of("time", "2026-12-30T08:00:00", "value", 1))),
+        with(load, "points", List.of(Map.of("time", at.toString(), "value", -1))),
+        with(load, "points", List.of(Map.of("time", at.toString(), "value", "多"))),
+        with(load, "points", List.of(Map.of("time", at.toString()))),
+        with(load, "points", List.of(Map.of("time", at.toString(), "value", 1), Map.of("time", at.toString(), "value", 2))));
+    List<Object> items = new ArrayList<>();
+    for (var b : bad) items.add(b.containsKey("batchNo") ? with(b, "batchNo", "BAD") : b);
+    items.add(load);
+    items.add(load);
+    items.add(with(with(load, "batchNo", "P1"), "kind", "PEOPLE_LEAVE"));
+    items.add(with(with(load, "batchNo", "P1"), "kind", "CAR_LEAVE"));
+    publish("GW-T1", "forecasts", Map.of("messageNo", key(), "items", items));
+
+    await(() -> count("leave_forecasts") == 4);
+    assertThat(db.queryForList("SELECT DISTINCT batch_no FROM load_forecasts", String.class)).containsExactly("L1");
+    assertThat(count("load_forecasts")).isEqualTo(2);
+    assertThat(db.queryForObject("SELECT max(forecast_kw) FROM load_forecasts", BigDecimal.class)).isEqualByComparingTo("905");
+    assertThat(db.queryForList("SELECT DISTINCT subject_type FROM leave_forecasts ORDER BY 1", String.class)).containsExactly("PERSON", "VEHICLE");
+    assertThat(db.queryForObject("SELECT min(forecast_count) FROM leave_forecasts", Integer.class)).isEqualTo(813);
+  }
+
+  Map<String, Object> strategy(String no, Map<String, Object> action) {
+    return Map.of("strategyNo", no, "modelName", "削峰模型", "title", "午后错峰", "startAt", now().toString(), "endAt", now().plusHours(1).toString(),
+        "forecastPeakKw", 940.5, "expectedCutKw", 30, "actions", List.of(action));
+  }
+
+  @Test
+  void 削峰方案等人采纳才下发_有一步不能执行就整个不收() throws Exception {
+    online();
+    Map<String, Object> cooler = Map.of("pointCode", "IT-AC-1", "command", "SET_TEMP", "params", Map.of("tempC", 20), "action", "温度设定调到 20 ℃", "cutKw", 30);
+    Map<String, Object> good = strategy("S1", cooler);
+    Map<String, Object> bad = strategy("BAD", cooler);
+    publish("GW-T1", "strategies", Map.of("messageNo", key(), "items", List.of(
+        strategy("BAD", with(cooler, "pointCode", "没有这台")), strategy("BAD", with(cooler, "command", "OPEN_DOOR")),
+        strategy("BAD", with(cooler, "command", "STOP")), strategy("BAD", with(cooler, "params", Map.of("tempC", 45))),
+        strategy("BAD", with(cooler, "params", "20")), strategy("BAD", with(cooler, "cutKw", -1)), strategy("BAD", with(cooler, "action", null)),
+        strategy("BAD", Map.of("pointCode", "IT-CAB-1", "command", "POWER_OFF", "action", "分闸")),
+        strategy("BAD", Map.of("pointCode", "IT-PCS-1", "command", "STORAGE_PLAN", "action", "放电")),
+        with(bad, "actions", List.of(cooler, cooler)), with(bad, "actions", List.of()),
+        with(bad, "endAt", now().minusHours(1).toString()), with(bad, "startAt", now().plusHours(2).toString()),
+        with(bad, "startAt", "2026-12-30 08:00"), good, good)));
+
+    await(() -> count("peak_strategies") > 0);
+    Client c = boss();
+    JsonNode s = c.call("GET", "/energy/strategies", null).data().get("items");
+    assertThat(s.size()).isEqualTo(1);
+    assertThat(s.at("/0/statusText").asString()).isEqualTo("待采纳");
+    assertThat(s.at("/0/limitKw").asInt()).isEqualTo(900);
+    assertThat(s.at("/0/actions/0/action").asString()).isEqualTo("温度设定调到 20 ℃");
+    assertThat(db.queryForObject("SELECT source || source_no || model_name_snapshot FROM peak_strategies", String.class)).isEqualTo("GW-T1S1削峰模型");
+    assertThat(toDevice.poll(1, TimeUnit.SECONDS)).isNull();
+    assertThat(count("device_commands")).isZero();
+
+    Reply r = c.call("POST", "/energy/strategies/" + s.at("/0/id").asString() + "/adopt", Map.of(), "Idempotency-Key", key());
+    assertThat(r.code()).as(r.toString()).isZero();
+    JsonNode sent = toDevice.poll(5, TimeUnit.SECONDS);
+    assertThat(sent.at("/params/tempC").asInt()).isEqualTo(20);
+    publish("GW-T1", "acks", Map.of("commandNo", sent.get("commandNo").asString(), "succeeded", true));
+    await(() -> db.queryForObject("SELECT actions -> 0 ->> 'status' FROM peak_strategies", String.class).equals("SUCCEEDED"));
+
+    // 采纳后又重发一次，还是这一个方案
+    publish("GW-T1", "strategies", Map.of("items", List.of(good, strategy("S2", cooler))));
+    await(() -> count("peak_strategies") == 2);
+    assertThat(db.queryForObject("SELECT status FROM peak_strategies WHERE source_no = 'S1'", String.class)).isNotEqualTo("SUGGESTED");
+  }
+
   // ———— 网关 ————
 
   @Test
@@ -464,7 +567,7 @@ class IotTest extends ApiTestBase {
 
     JsonNode ok = login("GW-NEW", secret);
     assertThat(ok.get("result").asString()).isEqualTo("allow");
-    assertThat(ok.toString()).contains("park/GW-NEW/readings").contains("\"deny\"").doesNotContain("GW-T1");
+    assertThat(ok.toString()).contains("park/GW-NEW/readings").contains("park/GW-NEW/forecasts").contains("park/GW-NEW/strategies").contains("\"deny\"").doesNotContain("GW-T1");
     assertThat(login("GW-NEW", "猜的").get("result").asString()).isEqualTo("deny");
     assertThat(login("park-server", "server-pass").toString()).contains("park/#");
     assertThat(login("park-server", "x").get("result").asString()).isEqualTo("deny");

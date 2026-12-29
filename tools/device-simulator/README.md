@@ -8,6 +8,9 @@
 
 - `npm run simulator`：只发实时数据
 - `npm run simulator -- --history=24`：先补发过去 24 小时，曲线有内容可看
+- `npm run simulator -- --models`：再扮演算法服务，默认不开。每 10 分钟报一次往后 24 小时的负荷预测和离园预测，照前一天同时刻的数算；预测超过负荷上限，再报一个削峰方案，一天最多一个
+  - 模拟的负荷最高约 780 kW，上限是 900 kW，平时不会超。要看方案，先在“能源参数”里把上限调低
+  - 过去一天没有过闸记录，就不报离园预测
 
 ## 造异常
 
@@ -23,6 +26,7 @@
 | `/recognition` | `{"cameraChannelNo":"B1-F1-CAM1","algorithmCode":"PERIMETER","resultCode":"INTRUSION","confidencePct":92}` | 识别到一次 |
 | `/set` | `{"address":"PERI-01.ALARM","value":1}` | 周界报警，写 0 恢复；`PERI-01.ARMED` 写 0 是撤防 |
 | `/tick` | 不用填 | 马上发一轮 |
+| `/forecast` | 不用填 | 马上报一次预测，不用开 `--models` |
 
 测点地址是“点位编号.测点代码”，清单在 `server/src/main/resources/db/devdata/R__m03_gateways_points.sql`。
 
