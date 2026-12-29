@@ -122,6 +122,28 @@ final class Entities {
     @Select("SELECT * FROM users WHERE lower(username) = lower(#{username}) AND deleted_at IS NULL")
     User byUsername(@Param("username") String username);
 
+    @Update("""
+        UPDATE users SET real_name = #{realName}, phone = #{phone}, department_id = #{departmentId}, role_id = #{roleId},
+          updated_at = now() WHERE id = #{id}""")
+    int updateProfile(@Param("id") long id, @Param("realName") String realName, @Param("phone") String phone,
+        @Param("departmentId") Long departmentId, @Param("roleId") long roleId);
+
+    /** 顺便解除锁定。 */
+    @Update("""
+        UPDATE users SET password_hash = #{hash}, must_change_password = true, failed_count = 0, locked_until = NULL,
+          updated_at = now() WHERE id = #{id}""")
+    int resetPassword(@Param("id") long id, @Param("hash") String hash);
+
+    @Select("""
+        <script>SELECT u.id, u.real_name, d.name AS department_name
+        FROM users u LEFT JOIN departments d ON d.id = u.department_id
+        WHERE u.deleted_at IS NULL AND u.status = 'ENABLED'
+        <if test="permission != null">AND EXISTS (
+          SELECT 1 FROM role_permissions p WHERE p.role_id = u.role_id AND p.permission_code = #{permission})</if>
+        <if test="keyword != null">AND position(lower(#{keyword}) in lower(u.real_name)) &gt; 0</if>
+        ORDER BY u.real_name, u.id</script>""")
+    List<UserController.Option> options(@Param("permission") String permission, @Param("keyword") String keyword);
+
     /** 记一次输错，够次数就锁。一条语句完成，同时来多个请求也不会少算。 */
     @Update("""
         UPDATE users SET failed_count = CASE WHEN failed_count + 1 >= #{max} THEN 0 ELSE failed_count + 1 END,
