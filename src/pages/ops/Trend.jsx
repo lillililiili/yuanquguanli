@@ -8,9 +8,9 @@ import { normal } from './reading'
 
 const RANGES = { h1: ['1 小时', 1, 'minute'], h24: ['24 小时', 24, 'hour'], d7: ['7 天', 168, 'hour'] }
 
-/** 一个测点的曲线。没读数的时段断开。at 变了重新取，传最近一次读数的时间 */
-export default function Trend({ point, at }) {
-  const [range, setRange] = useState('h1')
+/** 一个测点的曲线。没读数的时段断开。at 变了重新取，传最近一次读数的时间。start 是先看哪一段 */
+export default function Trend({ point, at, start = 'h1' }) {
+  const [range, setRange] = useState(start)
   const [, hours, interval] = RANGES[range]
   const { data, error, reload } = useLoad(() => {
     const now = Date.now()

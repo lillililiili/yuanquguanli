@@ -62,6 +62,40 @@ class SpaceTest extends ApiTestBase {
   }
 
   @Test
+  void 楼栋和楼层数得出离线设备和没归档的事件() throws Exception {
+    db.update("INSERT INTO device_states (device_id, connection, display_status) VALUES (?, 'OFFLINE', 'OFFLINE')", device);
+    String insert = "INSERT INTO events (event_no, title, category, level, status, source, device_id, building_id, floor_id, room_id, occurred_at, "
+        + "dedup_key, archived_at, close_type) VALUES (?, ?, 'DEVICE', ?, ?, 'MANUAL', ?, ?, ?, ?, now(), gen_random_uuid()::text, %s)";
+    try {
+      db.update(insert.formatted("NULL, NULL"), "SP1-1", "空调不制热", "NORMAL", "PENDING_ANALYSIS", device, building, floor, room);
+      db.update(insert.formatted("NULL, NULL"), "SP1-2", "走廊漏水", "URGENT", "PENDING_ANALYSIS", null, building, floor, null);
+      db.update(insert.formatted("now(), 'HANDLED'"), "SP1-3", "以前的", "URGENT", "ARCHIVED", device, building, floor, room);
+      Client c = boss();
+      JsonNode mine = c.call("GET", "/buildings/status", null).data().get("items").valueStream()
+          .filter(b -> b.get("buildingId").asString().equals(String.valueOf(building))).findFirst().orElseThrow();
+      assertThat(mine.get("deviceCount").asInt()).isEqualTo(1);
+      assertThat(mine.get("offlineCount").asInt()).isEqualTo(1);
+      assertThat(mine.get("openEventCount").asInt()).isEqualTo(2);
+      assertThat(mine.get("topLevelText").asString()).isEqualTo("紧急");
+
+      JsonNode b = c.call("GET", "/buildings/" + building, null).data();
+      assertThat(b.get("offlineCount").asInt()).isEqualTo(1);
+      assertThat(b.at("/floors/0/openEventCount").asInt()).isZero();
+      assertThat(b.at("/floors/0/topLevel").isNull()).isTrue();
+      assertThat(b.at("/floors/1/openEventCount").asInt()).isEqualTo(2);
+      assertThat(b.at("/floors/1/offlineCount").asInt()).isEqualTo(1);
+      assertThat(b.at("/events/0/title").asString()).isEqualTo("走廊漏水"); // 急的在前
+
+      JsonNode f = c.call("GET", "/floors/" + floor, null).data();
+      assertThat(f.get("events").size()).isEqualTo(2);
+      assertThat(f.at("/events/1/deviceId").asString()).isEqualTo(String.valueOf(device));
+    } finally {
+      db.update("DELETE FROM events WHERE event_no LIKE 'SP1-%'");
+      db.update("DELETE FROM device_states WHERE device_id = ?", device);
+    }
+  }
+
+  @Test
   void 没有孪生权限只能查楼栋名单() throws Exception {
     Client c = new Client().login("viewer", PASSWORD);
     assertThat(c.call("GET", "/buildings", null).code()).isZero();
