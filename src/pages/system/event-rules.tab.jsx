@@ -22,9 +22,17 @@ const DEVICES = [
 ]
 const nameOf = (items, code) => items.find(([c]) => c === code)?.[1] || '—'
 const lasting = (s) => (s === 0 ? '马上' : s % 60 ? `${num(s)} 秒` : `${num(s / 60)} 分钟`)
-/** 这种设备有的测点；没选设备就是全部，同一个编码只留一条 */
-const pointsOf = (points, category) =>
-  [...new Map(points.filter((p) => !category || p.category === category).map((p) => [p.code, p])).values()]
+/** 这种设备有的测点，没选设备就是全部。一个编码一条，在不同设备上叫法不一样就都写上 */
+function pointsOf(points, category) {
+  const found = new Map()
+  for (const p of points.filter((x) => !category || x.category === category)) {
+    const o = found.get(p.code) || { code: p.code, unit: p.unit, names: new Set(), kinds: new Set() }
+    o.names.add(p.name)
+    o.kinds.add(nameOf(DEVICES, p.category))
+    found.set(p.code, o)
+  }
+  return [...found.values()].map((o) => ({ ...o, name: [...o.names].join('/'), kinds: [...o.kinds].join('、') }))
+}
 const bodyOf = ({ id, categoryText, levelText, deviceName, ...rule }) => rule
 
 export default function EventRules() {
@@ -113,7 +121,8 @@ function EditRule({ row, points, onClose, onSaved }) {
   })
   const edit = (k) => (e) => setForm({ ...form, [k]: e.target.value })
   const choices = pointsOf(points, form.deviceCategory)
-  const options = choices.map((p) => [p.code, p.name + (p.unit ? `（${p.unit}）` : '')])
+  // 没选设备时写上哪些设备有，不然两个“温度”分不清
+  const options = choices.map((p) => [p.code, p.name + (p.unit ? `（${p.unit}）` : '') + (form.deviceCategory ? '' : ' · ' + p.kinds)])
   if (form.pointCode && !choices.some((p) => p.code === form.pointCode)) options.push([form.pointCode, form.pointCode])
   const pickDevice = (e) => {
     const deviceCategory = e.target.value
