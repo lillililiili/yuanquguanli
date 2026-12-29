@@ -1,5 +1,5 @@
 # 本地开发用的依赖服务。密码只给本机用，正式环境另配。
-# 起基础服务：docker compose -f deploy/compose.yml up -d
+# 起基础服务：docker compose -f deploy/compose.yml up -d --wait
 # 要视频时加：--profile video
 name: yuanqu
 services:
@@ -25,11 +25,20 @@ services:
       retries: 20
   storage: # 照片和附件，S3 接口
     image: chrislusf/seaweedfs:4.59
-    command: server -dir=/data -s3 -s3.port=9000 -s3.config=/etc/seaweedfs/s3.json -ip.bind=0.0.0.0
+    # 只有一台，启动时不用等别的机器选主
+    command: >-
+      server -dir=/data -ip.bind=0.0.0.0
+      -master.electionTimeout=2s -master.heartbeatInterval=200ms -volume.preStopSeconds=1 -s3.preStopSeconds=0
+      -s3 -s3.port=9000 -s3.config=/etc/seaweedfs/s3.json
     ports: ["127.0.0.1:9000:9000"]
     volumes:
       - objects:/data
       - ./s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      # 接口通了不等于能存，要能分到存储位置才算好
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/healthz && curl -sS http://127.0.0.1:9333/dir/assign | grep -q fid"]
+      interval: 3s
+      retries: 40
   emqx: # 设备消息
     image: emqx/emqx:5.8.6
     environment: # 后端停机时最多替它攒多少条，默认 1000 条，停十几分钟就丢读数

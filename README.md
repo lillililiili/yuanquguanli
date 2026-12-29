@@ -7,7 +7,7 @@
 先装 Node.js 22 或 24、JDK 21、Docker Desktop，再依次运行：
 
 ```
-docker compose -f deploy/compose.yml up -d
+docker compose -f deploy/compose.yml up -d --wait
 cd server
 ./mvnw spring-boot:run
 ```

@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test'
 
 // 端到端测试自己起一套：后端 8081、前端 4174、数据库 park_e2e（每次重建），不碰开发用的数据。
-// 先起依赖服务：docker compose -f deploy/compose.yml up -d
+// 先起依赖服务：docker compose -f deploy/compose.yml up -d --wait
 export default defineConfig({
   testDir: 'e2e',
   outputDir: 'test-results',

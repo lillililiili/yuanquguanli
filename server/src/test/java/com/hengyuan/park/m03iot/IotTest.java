@@ -699,5 +699,7 @@ class IotTest extends ApiTestBase {
       Thread.sleep(500);
     }
     assertThat(nextReadings().items().getFirst().value()).isEqualByComparingTo("21.2");
+    // 重连也要带账号，不然正式环境的消息服务不让进
+    assertThat(EMQX.execInContainer("emqx", "ctl", "clients", "show", "park-server").getStdout()).contains("username=park-server");
   }
 }

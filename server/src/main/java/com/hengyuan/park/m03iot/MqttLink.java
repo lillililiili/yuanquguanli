@@ -51,6 +51,10 @@ class MqttLink {
         .addDisconnectedListener(c -> {
           if (!closing) log.warn("设备消息服务断开，正在重连：{}", c.getCause().getMessage());
         });
+    // 账号要设在这里。设在下面的 connectWith 上，断线自动重连时不会再带，就一直连不回去
+    if (props.username() != null && !props.username().isBlank()) {
+      b = b.simpleAuth().username(props.username()).password(props.password().getBytes(StandardCharsets.UTF_8)).applySimpleAuth();
+    }
     client = (tls ? b.sslWithDefaultConfig() : b).buildAsync();
   }
 
@@ -58,13 +62,8 @@ class MqttLink {
   @EventListener(ApplicationReadyEvent.class)
   void start() {
     client.publishes(MqttGlobalPublishFilter.ALL, this::received, inbound, true);
-    var connect = client.connectWith().cleanStart(false).sessionExpiryInterval(TimeUnit.DAYS.toSeconds(1))
-        .restrictions().receiveMaximum(200).applyRestrictions();
-    if (props.username() != null && !props.username().isBlank()) {
-      connect = connect.simpleAuth().username(props.username())
-          .password(props.password().getBytes(StandardCharsets.UTF_8)).applySimpleAuth();
-    }
-    connect.send().whenComplete((ack, e) -> {
+    client.connectWith().cleanStart(false).sessionExpiryInterval(TimeUnit.DAYS.toSeconds(1))
+        .restrictions().receiveMaximum(200).applyRestrictions().send().whenComplete((ack, e) -> {
       if (e != null) {
         log.error("连不上设备消息服务", e);
         return;
