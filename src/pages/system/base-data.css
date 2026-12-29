@@ -1,0 +1,9 @@
+.bd-steps { margin: 0; padding-left: 22px; }
+.bd-steps li { margin-bottom: 22px; }
+.bd-steps h4 { margin: 0 0 10px; font-size: 14px; }
+.bd-steps a { margin: 0 2px; color: #00796e; }
+.bd-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.bd-tile { display: flex; align-items: baseline; justify-content: space-between; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; color: var(--t2); }
+.bd-tile b { font-size: 20px; color: var(--t1, #17364c); }
+.bd-table { max-height: 380px; margin-top: 8px; overflow: auto; }
+.bd-good { padding: 10px 12px; border-radius: 8px; background: #e9f8f5; color: #007566; }

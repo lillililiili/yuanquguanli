@@ -33,6 +33,15 @@ class AssetDirectoryImpl implements AssetDirectory {
 
     @Select("SELECT id, code, name, usage_type, map_x, map_y FROM buildings WHERE deleted_at IS NULL ORDER BY id")
     List<BuildingBrief> buildings();
+
+    @Select("""
+        SELECT f.id, f.building_id, b.code AS building_code, f.floor_no, f.name
+        FROM floors f JOIN buildings b ON b.id = f.building_id AND b.deleted_at IS NULL
+        WHERE f.deleted_at IS NULL ORDER BY b.code, f.floor_no""")
+    List<FloorBrief> floors();
+
+    @Select("SELECT id FROM devices WHERE deleted_at IS NULL AND (point_code = #{code} OR point_code IS NULL AND asset_no = #{code})")
+    List<Long> deviceIds(@Param("code") String code);
   }
 
   private final Query query;
@@ -59,5 +68,16 @@ class AssetDirectoryImpl implements AssetDirectory {
   @Override
   public List<BuildingBrief> buildings() {
     return query.buildings();
+  }
+
+  @Override
+  public List<FloorBrief> floors() {
+    return query.floors();
+  }
+
+  @Override
+  public Long deviceId(String code) {
+    List<Long> ids = code == null ? List.of() : query.deviceIds(code);
+    return ids.size() == 1 ? ids.getFirst() : null;
   }
 }
