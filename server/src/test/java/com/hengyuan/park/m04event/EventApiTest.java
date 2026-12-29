@@ -101,6 +101,15 @@ class EventApiTest extends ApiTestBase {
     return ok(duty.call("GET", "/events/" + event.get("id").asString(), null));
   }
 
+  @Test
+  void 只读视图能查到告警对应的事件() {
+    alarms.report(new Signal("PERIMETER", "zone-1", "SECURITY", "IMPORTANT", "东侧围栏报警", "有人翻越", device, null, null, null, OffsetDateTime.now()));
+    assertThat(db.queryForMap("SELECT s.event_no = e.event_no AS same, s.event_status, e.category, e.building_id "
+        + "FROM v_alarm_signals s JOIN v_events e USING (event_id) WHERE s.source = 'PERIMETER'"))
+        .containsEntry("same", true).containsEntry("event_status", "PENDING_ANALYSIS").containsEntry("category", "SECURITY")
+        .containsEntry("building_id", building);
+  }
+
   // ———— 主流程 ————
 
   @Test

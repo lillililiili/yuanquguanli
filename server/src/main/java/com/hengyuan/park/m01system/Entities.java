@@ -178,4 +178,20 @@ final class Entities {
     @Select("SELECT coalesce(max(id), 0) FROM operation_logs")
     long lastId();
   }
+
+  @Mapper
+  interface SettingMapper {
+    @Select("SELECT setting_value::text FROM system_settings WHERE setting_key = #{key}")
+    String find(@Param("key") String key);
+
+    /** 两个人同时保存时排队，日志里的“改之前”才对。 */
+    @Select("SELECT pg_advisory_xact_lock(hashtext('system_settings'))::text")
+    String lock();
+
+    @Insert("""
+        INSERT INTO system_settings (setting_key, setting_value, updated_by) VALUES (#{key}, CAST(#{json} AS jsonb), #{by})
+        ON CONFLICT (setting_key) DO UPDATE SET setting_value = excluded.setting_value,
+          updated_by = excluded.updated_by, updated_at = now()""")
+    int save(@Param("key") String key, @Param("json") String json, @Param("by") long by);
+  }
 }

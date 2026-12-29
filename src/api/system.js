@@ -29,3 +29,8 @@ export const userOptions = (params) => get('/users/options', params)
 export const listOperationLogs = (params, signal) => get('/operation-logs', params, signal)
 export const logModules = () => get('/operation-logs/modules')
 export const exportOperationLogs = (params) => download('/operation-logs/export', params)
+
+export const getSettings = () => get('/settings')
+export const saveSettings = (body) => put('/settings', body)
+/** 园区名称，登录了就能取 */
+export const basicSettings = () => get('/settings/basic')
