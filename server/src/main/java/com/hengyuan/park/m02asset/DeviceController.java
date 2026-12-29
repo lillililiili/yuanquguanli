@@ -92,7 +92,11 @@ class DeviceController {
         new Column<>("状态", 10, DeviceRow::displayStatus),
         new Column<>("投运日期", 14, DeviceRow::commissionedOn),
         new Column<>("最近维保", 22, DeviceRow::lastMaintainedAt),
-        new Column<>("健康度", 10, DeviceRow::healthScore)),
+        new Column<>("健康度", 10, DeviceRow::healthScore),
+        new Column<>("厂家", 20, DeviceRow::manufacturer),
+        new Column<>("出厂编号", 20, DeviceRow::serialNo),
+        new Column<>("重点设备", 10, d -> d.isKey() ? "是" : "否"),
+        new Column<>("可远程控制", 12, d -> d.controllable() ? "是" : "否")),
         p -> service.list(filter, new PageQuery(p, PageQuery.MAX_SIZE, sort)));
   }
 

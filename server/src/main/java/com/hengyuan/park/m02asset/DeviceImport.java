@@ -2,12 +2,14 @@ package com.hengyuan.park.m02asset;
 
 import com.hengyuan.park.common.api.BizException;
 import com.hengyuan.park.common.auth.Auth;
+import com.hengyuan.park.common.export.ExcelReader;
+import com.hengyuan.park.common.export.ExcelReader.Line;
+import com.hengyuan.park.common.export.ExcelReader.Table;
 import com.hengyuan.park.common.log.LogTarget;
 import com.hengyuan.park.m02asset.AssetCodes.DeviceCategory;
 import com.hengyuan.park.m02asset.DeviceMapper.Device;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -25,10 +27,6 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
 import org.dhatim.fastexcel.Workbook;
 import org.dhatim.fastexcel.Worksheet;
-import org.dhatim.fastexcel.reader.Cell;
-import org.dhatim.fastexcel.reader.CellType;
-import org.dhatim.fastexcel.reader.ReadableWorkbook;
-import org.dhatim.fastexcel.reader.Row;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -135,50 +133,12 @@ class DeviceImport {
     return new ImportResult(lines.size(), ok.size(), check.errors.stream().limit(MAX_ERRORS).toList());
   }
 
-  record Line(int row, Map<String, String> cells) {}
-
-  private static List<Line> read(MultipartFile file) throws IOException {
-    List<Line> lines = new ArrayList<>();
-    try (InputStream in = file.getInputStream(); ReadableWorkbook book = new ReadableWorkbook(in);
-        Stream<Row> rows = book.getFirstSheet().openStream()) {
-      Map<Integer, String> head = new HashMap<>();
-      for (var it = rows.iterator(); it.hasNext();) {
-        Row row = it.next();
-        if (row.getRowNum() == 1) {
-          for (int c = 0; c < row.getCellCount(); c++) head.put(c, text(row, c, false));
-          List<String> lost = MUST.stream().filter(m -> !head.containsValue(m)).sorted().toList();
-          if (!lost.isEmpty()) throw BizException.field("file", "第 1 行缺少：" + String.join("、", lost));
-          continue;
-        }
-        if (head.isEmpty()) throw BizException.field("file", "第 1 行要写列名");
-        Map<String, String> cells = new HashMap<>();
-        for (int c = 0; c < row.getCellCount(); c++) {
-          String name = head.get(c);
-          String v = text(row, c, "投运日期".equals(name));
-          if (name != null && v != null) cells.put(name, v);
-        }
-        if (cells.isEmpty()) continue;
-        if (lines.size() == MAX_ROWS) throw BizException.field("file", "一次最多导入 " + MAX_ROWS + " 台");
-        lines.add(new Line(row.getRowNum(), cells));
-      }
-    } catch (BizException e) {
-      throw e;
-    } catch (Exception e) {
-      throw BizException.field("file", "打不开这个文件，请用模板存成 .xlsx");
-    }
-    return lines;
-  }
-
-  private static String text(Row row, int c, boolean date) {
-    Cell cell = row.getOptionalCell(c).orElse(null);
-    if (cell == null || cell.getType() == CellType.EMPTY || cell.getRawValue() == null) return null;
-    if (date && cell.getType() == CellType.NUMBER) return cell.asDate().toLocalDate().toString();
-    String s = switch (cell.getType()) {
-      case NUMBER -> cell.asNumber().stripTrailingZeros().toPlainString();
-      case BOOLEAN -> cell.asBoolean() ? "是" : "否";
-      default -> cell.getText();
-    };
-    return DeviceService.blankToNull(s);
+  private static List<Line> read(MultipartFile file) {
+    Table t = ExcelReader.read(file, MAX_ROWS, Set.of("投运日期")).getFirst();
+    if (t.head().isEmpty()) throw BizException.field("file", "第 1 行要写列名");
+    List<String> lost = MUST.stream().filter(m -> !t.head().contains(m)).sorted().toList();
+    if (!lost.isEmpty()) throw BizException.field("file", "第 1 行缺少：" + String.join("、", lost));
+    return t.lines();
   }
 
   /** 逐行检查，一行里的错都列出来。 */
