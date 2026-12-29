@@ -1,5 +1,5 @@
 // 提交前自检：npm run check
-// 查三样：规矩文件大小、旧迁移脚本和密钥；正式页面和文档的文案；假数据有没有进正式页面
+// 查四样：规矩文件大小、旧迁移脚本和密钥；迁移脚本编号；正式页面和文档的文案；假数据有没有进正式页面
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -48,6 +48,16 @@ for (const file of used) {
 // “闭环”在 docs/02 里是引用要删的界面原词
 for (const doc of ['AGENTS.md', 'CONTEXT.md', 'README.md', ...readdirSync('docs', { recursive: true }).filter((f) => f.endsWith('.md')).map((f) => 'docs/' + f)]) {
   run('check_copy_style.py', doc, '--allow-word', '闭环')
+}
+// 几条线同时加迁移脚本，编号重了后端启动不了
+const versions = {}
+for (const f of readdirSync('server/src/main/resources/db/migration')) {
+  const v = f.split('__')[0]
+  if (versions[v]) {
+    failed = true
+    console.error(`迁移脚本编号重了：${versions[v]} 和 ${f}`)
+  }
+  versions[v] = f
 }
 console.log(failed ? '\n没通过，按上面列的改' : `通过：查了 ${used.size} 个正式前端文件和全部文档`)
 process.exit(failed ? 1 : 0)
