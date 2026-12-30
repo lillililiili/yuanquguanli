@@ -51,7 +51,9 @@ class LoadWatcher {
     if (open != null) {
       if (!e.minute().isAfter(open.startedAt)) return;
       OffsetDateTime archived = reporter.archivedAt(SOURCE, open.signalNo);
-      boolean over = e.loadKw().compareTo(open.limitKwSnapshot) > 0;
+      // 按开始时的上限判断有没有恢复，中途改上限不影响它；那条上限填错作废了，就按现在的
+      BigDecimal limit = limits.voidedSince(open.startedAt, e.minute()) ? limits.at(e.minute()) : open.limitKwSnapshot;
+      boolean over = limit != null && e.loadKw().compareTo(limit) > 0;
       if (archived != null && over) {
         // 事件归档了还在超限：这一条到此为止，按现在的上限重新判断
         if (!e.minute().isAfter(archived)) return;
@@ -60,7 +62,6 @@ class LoadWatcher {
         raise(e);
         return;
       }
-      // 已经在报的，按开始时的上限判断有没有恢复，中途改上限不影响它
       if (!over) {
         open.recoveredAt = e.minute();
         alarms.updateById(open);

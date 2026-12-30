@@ -72,11 +72,20 @@ class AlarmService implements AlarmReporter {
   @Override
   @Transactional
   public void recovered(String source, String signalNo, OffsetDateTime recoveredAt) {
+    close(source, signalNo, recoveredAt, "告警恢复", null);
+  }
+
+  @Transactional
+  void ruleMoved(String signalNo, OffsetDateTime at) {
+    close(BY_RULE, signalNo, at, "不再判断", "告警规则换了测点或设备");
+  }
+
+  private void close(String source, String signalNo, OffsetDateTime recoveredAt, String action, String why) {
     if (signals.recover(source, signalNo, recoveredAt) == 0) return;
     Long id = signals.eventId(source, signalNo);
     Event e = id == null ? null : events.lock(id);
     if (e == null || e.status == Status.ARCHIVED || signals.active(id) > 0) return;
-    service.record(e, e.status, "告警恢复", null, recoveredAt);
+    service.record(e, e.status, action, why, recoveredAt);
     service.publish("updated", e);
   }
 }

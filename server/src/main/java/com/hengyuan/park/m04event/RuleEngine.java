@@ -76,6 +76,14 @@ class RuleEngine {
     }
   }
 
+  /** 规则换了测点或设备，原来的不再判断，没恢复的告警到此为止。 */
+  synchronized void moved(long ruleId) {
+    for (String no : signals.unrecoveredOf(ruleId)) {
+      tx.executeWithoutResult(s -> alarms.ruleMoved(no, OffsetDateTime.now()));
+    }
+    tracks.keySet().removeIf(k -> k.startsWith("R" + ruleId + "-P"));
+  }
+
   private void judge(Rule rule, Condition c, Reading r) {
     if (c.deviceCategory() != null) {
       DeviceBrief d = assets.device(r.deviceId());
@@ -100,15 +108,16 @@ class RuleEngine {
       return;
     }
     if (t.since == null) t.since = r.collectedAt();
+    boolean again = false;
     if (t.raised != null) {
-      // 事件归档了还在超限：从归档时重新计时，够久就再报一条
+      // 事件归档了还在超限：从归档时重新计时，够久就再报一条。旧编号留到那时，没够就降下来的用它报恢复
       OffsetDateTime archived = alarms.archivedAt(AlarmService.BY_RULE, t.raised);
       if (archived != null) {
-        t.raised = null;
+        again = true;
         if (archived.isAfter(t.since)) t.since = archived;
       }
     }
-    if (t.raised == null && Duration.between(t.since, r.collectedAt()).getSeconds() >= rule.durationSeconds) {
+    if ((t.raised == null || again) && Duration.between(t.since, r.collectedAt()).getSeconds() >= rule.durationSeconds) {
       String unit = c.unit() == null ? "" : c.unit();
       String no = prefix + t.since.toEpochSecond();
       Signal signal = new Signal(AlarmService.BY_RULE, no, rule.category.name(), rule.level.name(), rule.name,

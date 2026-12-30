@@ -316,6 +316,11 @@ final class Tables {
         + "ORDER BY valid_from DESC LIMIT 1")
     BigDecimal at(@Param("at") OffsetDateTime at);
 
+    /** started 那时用的上限，到 now 是不是已经作废了。 */
+    @Select("SELECT COALESCE((SELECT voided_at <= #{now} FROM load_limits WHERE valid_from <= #{started} "
+        + "AND (voided_at IS NULL OR voided_at > #{started}) ORDER BY valid_from DESC LIMIT 1), false)")
+    boolean voidedSince(@Param("started") OffsetDateTime started, @Param("now") OffsetDateTime now);
+
     /** 两个人同时作废时排队，免得最后一条也没了。 */
     @Select("SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext('load_limits'))) x")
     int queue();

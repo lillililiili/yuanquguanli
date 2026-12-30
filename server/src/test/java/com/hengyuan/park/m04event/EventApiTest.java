@@ -454,6 +454,43 @@ class EventApiTest extends ApiTestBase {
     assertThat(count("events")).isEqualTo(2); // 恢复了就不再报
   }
 
+  @Test
+  void 归档后没够时间就降下来_也算恢复_再超再报() throws Exception {
+    ok(boss().call("POST", "/event-rules", Map.of("name", "变压器油温高", "category", "DEVICE", "level", "IMPORTANT", "durationSeconds", 60,
+        "enabled", true, "condition", Map.of("pointCode", "TEMP", "operator", "GT", "threshold", 85, "unit", "℃", "deviceId", device)),
+        "Idempotency-Key", key()));
+    OffsetDateTime t = OffsetDateTime.now();
+    reading("97", t.minusMinutes(5), false);
+    reading("97", t.minusMinutes(3), false);
+    JsonNode e = refresh(duty.call("GET", "/events", null).data().at("/items/0"));
+    ok(act(duty, e, "false-alarm", Map.of("reason", "试验")));
+    reading("97", t.plusSeconds(30), false);
+    reading("80", t.plusSeconds(40), false);
+    reading("80", t.plusSeconds(400), false);
+    assertThat(db.queryForObject("SELECT count(*) FROM v_point_alarm", Integer.class)).isZero();
+    reading("97", t.plusSeconds(500), false);
+    reading("97", t.plusSeconds(560), false);
+    assertThat(count("events")).isEqualTo(2);
+  }
+
+  @Test
+  void 告警时规则换了测点_原来的不再算告警() throws Exception {
+    Map<String, Object> q = new HashMap<>(Map.of("name", "变压器油温高", "category", "DEVICE", "level", "IMPORTANT", "durationSeconds", 0,
+        "enabled", true, "condition", Map.of("pointCode", "TEMP", "operator", "GT", "threshold", 85, "unit", "℃", "deviceId", device)));
+    JsonNode r = ok(boss().call("POST", "/event-rules", q, "Idempotency-Key", key()));
+    OffsetDateTime t = OffsetDateTime.now();
+    reading("97", t.minusMinutes(3), false);
+    assertThat(count("events")).isEqualTo(1);
+    q.put("version", r.get("version").asInt());
+    q.put("condition", Map.of("pointCode", "OTHER", "operator", "GT", "threshold", 85, "unit", "℃", "deviceId", device));
+    ok(boss().call("PUT", "/event-rules/" + r.get("id").asString(), q));
+    reading("20", t.minusMinutes(2), false);
+    assertThat(db.queryForObject("SELECT count(*) FROM v_point_alarm", Integer.class)).isZero();
+    JsonNode e = refresh(duty.call("GET", "/events", null).data().at("/items/0"));
+    assertThat(e.get("alarmActive").asBoolean()).isFalse();
+    assertThat(e.get("timelines").toString()).contains("告警规则换了测点或设备");
+  }
+
   // ———— 列表、统计、推送 ————
 
   @Test

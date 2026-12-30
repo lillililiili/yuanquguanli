@@ -26,6 +26,7 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.json.JsonMapper;
@@ -39,11 +40,13 @@ class RuleController {
   private final RuleMapper mapper;
   private final AssetDirectory assets;
   private final JsonMapper json;
+  private final RuleEngine engine;
 
-  RuleController(RuleMapper mapper, AssetDirectory assets, JsonMapper json) {
+  RuleController(RuleMapper mapper, AssetDirectory assets, JsonMapper json, RuleEngine engine) {
     this.mapper = mapper;
     this.assets = assets;
     this.json = json;
+    this.engine = engine;
   }
 
   /** 哪种设备的哪个测点，比阈值怎样。deviceId 填了就只管这一台。 */
@@ -98,6 +101,8 @@ class RuleController {
     if (q.condition().deviceId() != null && assets.device(q.condition().deviceId()) == null) {
       throw BizException.field("condition.deviceId", "没有这台设备");
     }
+    Condition old = r.id == null ? null : json.readValue(r.condition, Condition.class);
+    Condition now = q.condition();
     r.name = q.name().strip();
     r.category = q.category();
     r.level = q.level();
@@ -113,6 +118,8 @@ class RuleController {
     } catch (DuplicateKeyException e) {
       throw BizException.field(ErrorCode.DUPLICATE, "name", "已有同名规则");
     }
+    if (old != null && !(old.pointCode().equals(now.pointCode()) && Objects.equals(old.deviceId(), now.deviceId())
+        && Objects.equals(old.deviceCategory(), now.deviceCategory()))) engine.moved(r.id);
     return view(r);
   }
 

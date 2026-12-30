@@ -176,6 +176,9 @@ final class Tables {
           AND (source_signal_no = #{no} OR starts_with(source_signal_no, substring(#{no} FROM '^(.+-)[0-9]+$')))""")
     int recover(@Param("source") String source, @Param("no") String no, @Param("at") OffsetDateTime at);
 
+    @Select("SELECT source_signal_no FROM alarm_signals WHERE source = 'M04' AND rule_id = #{ruleId} AND recovered_at IS NULL ORDER BY id DESC")
+    List<String> unrecoveredOf(@Param("ruleId") long ruleId);
+
     @Select("SELECT event_id FROM alarm_signals WHERE source = #{source} AND source_signal_no = #{no}")
     Long eventId(@Param("source") String source, @Param("no") String no);
 

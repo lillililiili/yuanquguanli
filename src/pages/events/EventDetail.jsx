@@ -79,7 +79,8 @@ export default function EventDetail({ id, onChanged }) {
     }
   }
 
-  if (error) return <Card title="事件详情"><ErrorBox error={error} onRetry={load} /></Card>
+  // 已经有内容时，取不到最新的也不换页面，不然正在填的会丢。没权限、没这条的除外
+  if (error && (!e || [403, 404].includes(error.http))) return <Card title="事件详情"><ErrorBox error={error} onRetry={load} /></Card>
   if (!e) return <Card title="事件详情"><Loading on style={{ minHeight: 200 }} /></Card>
   return (
     <div className="ev-detail" onInput={() => { typing.current = true }}>

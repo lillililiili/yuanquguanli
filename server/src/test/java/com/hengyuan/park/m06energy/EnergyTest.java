@@ -385,6 +385,17 @@ class EnergyTest extends ApiTestBase {
   }
 
   @Test
+  void 作废填错的上限_按它报的超限跟着恢复() throws Exception {
+    db.update("INSERT INTO load_limits (limit_kw, valid_from) VALUES (90, ?)", at(0, "14:00"));
+    load(1, "500");
+    verify(alarms, times(1)).report(any());
+    db.update("UPDATE load_limits SET voided_at = ? WHERE limit_kw = 90", at(0, "15:02"));
+    load(3, "500");
+    load(4, "500");
+    verify(alarms, times(1)).recovered(any(), any(), any());
+  }
+
+  @Test
   void 负荷上限太大不让存_填错的能作废_至少留一条() throws Exception {
     assertThat(post("/energy/load-limits", map("limitKw", 99_999_999)).data().at("/fieldErrors/limitKw").asString()).contains("99999");
     assertThat(post("/energy/load-limits", map("limitKw", 0.5)).code()).isEqualTo(ErrorCode.BAD_REQUEST.code);
