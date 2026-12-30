@@ -5,6 +5,7 @@ import { go, toast } from '../../bus'
 import { dateTime } from '../../format'
 import { Card, Empty, ErrorBox, KeywordBox, Loading, Pager, useList, useSubmit } from '../../components/base'
 import { can, useSession } from '../../session'
+import Icon from '../../components/Icon'
 import EventDetail from './EventDetail'
 import { CATEGORIES, EventRow } from './parts'
 import './events.css'
@@ -36,7 +37,7 @@ export default function History({ params }) {
   const searching = keyword || category || level || buildingId || closeType || from || to
   const id = params[0] || list.items[0]?.id
   return (
-    <div className="page ev-board">
+    <div className={'page ev-board' + (params[0] ? ' ev-opened' : '')}>
       <div className="ev-queue">
         <div className="card ev-list">
           <div className="ev-filters">
@@ -90,7 +91,8 @@ export default function History({ params }) {
           {list.total > 0 && <div style={{ padding: '0 12px 10px' }}><Pager pg={list.pager} compact /></div>}
         </div>
       </div>
-      <div style={{ minWidth: 0 }}>
+      <div className="ev-main">
+        <button className="btn ev-back" onClick={() => go('#/events/history?' + (location.hash.split('?')[1] || ''))}><Icon name="ChevronLeft" />全部事件</button>
         {id ? <EventDetail key={id} id={id} /> : <Card title="事件详情"><Empty text="没有选中的事件" /></Card>}
       </div>
     </div>

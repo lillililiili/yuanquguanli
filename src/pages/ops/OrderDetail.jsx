@@ -74,7 +74,7 @@ export default function OrderDetail({ id, team, onClose, onChanged }) {
               </dl>
               {o.content && <Block title="要做什么">{o.content}</Block>}
               {o.result && <Block title="处置结果">{o.result}</Block>}
-              <Photos files={o.files} />
+              <Photos files={o.files} logs={o.logs} />
               <h4 className="wo-h4">处理过程</h4>
               <ol className="wo-logs">
                 {o.logs.map((l, i) => (

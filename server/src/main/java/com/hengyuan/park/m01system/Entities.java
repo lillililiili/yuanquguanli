@@ -151,6 +151,9 @@ final class Entities {
           updated_at = now()
         WHERE id = #{id}""")
     int recordFailure(@Param("id") long id, @Param("max") int max, @Param("lockedUntil") OffsetDateTime lockedUntil);
+
+    @Update("UPDATE users SET failed_count = 0, locked_until = NULL, updated_at = now() WHERE id = #{id}")
+    int unlock(@Param("id") long id);
   }
 
   @Mapper

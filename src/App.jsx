@@ -7,11 +7,12 @@ import { HEADER_TOOLS, TABS } from './pages/registry'
 import { NAV, OTHER, openPages, openTabs, pickTab } from './nav'
 import { can, logout, restore, useSession } from './session'
 import { go, leaving, ui } from './bus'
+import { get } from './api/request'
 import { dateTime } from './format'
 
 // 手机：触屏且短边小于 768
 const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 768
-/** 手机上登录和“我的工单”按手机宽度显示，其他页面按电脑宽度显示，可以双指放大 */
+/** 手机上登录、“我的工单”和“事件中心”按手机宽度显示，其他页面按电脑宽度显示，可以双指放大 */
 const fitPhone = (narrow) => {
   if (PHONE) document.querySelector('meta[name=viewport]').content = narrow ? 'width=device-width, initial-scale=1' : 'width=1366'
 }
@@ -37,6 +38,8 @@ function useRoute() {
   }, [])
   return r
 }
+
+const PHONE_PAGES = [...OTHER, ...NAV].filter((p) => ['mobile', 'events'].includes(p.key))
 
 function Logo() {
   return (
@@ -96,6 +99,11 @@ function Header({ page, user, permissions, onPassword, onLogout }) {
           <a key={p.key} href={'#/' + p.key} className={page === p.key ? 'on' : ''}>{p.name}</a>
         ))}
       </nav>
+      <nav className="phone-nav">
+        {openPages(PHONE_PAGES, TABS, permissions).map((p) => (
+          <a key={p.key} href={'#/' + p.key} className={page === p.key ? 'on' : ''}>{p.name}</a>
+        ))}
+      </nav>
       <div className="htools">
         {HEADER_TOOLS.filter((t) => can(permissions, t.need)).map((t, i) => <t.Component key={i} />)}
         <Clock />
@@ -134,6 +142,33 @@ function Header({ page, user, permissions, onPassword, onLogout }) {
   )
 }
 
+/** 断网时页面上还是旧数，要说清楚停在几点。断着的时候每 5 秒试一次，通了就收起来 */
+function Offline() {
+  const [since, setSince] = useState(null)
+  const last = useRef(Date.now())
+  useEffect(() => {
+    const change = (ok) => {
+      if (ok) last.current = Date.now()
+      setSince((s) => (ok ? null : s ?? last.current))
+    }
+    const stop = ui.on('network', change)
+    const lost = () => change(false)
+    window.addEventListener('offline', lost)
+    return () => {
+      stop()
+      window.removeEventListener('offline', lost)
+    }
+  }, [])
+  useEffect(() => {
+    if (since == null) return
+    const probe = () => get('/auth/me').then(() => dispatchEvent(new Event('online')), () => {})
+    const t = setInterval(probe, 5000)
+    return () => clearInterval(t)
+  }, [since])
+  if (since == null) return null
+  return <div className="net-off" role="status"><Icon name="WifiOff" size={16} />网络断开，数据停在 {dateTime(since).slice(11, 16)}</div>
+}
+
 function Toasts() {
   const [list, setList] = useState([])
   useEffect(
@@ -164,6 +199,7 @@ function Main({ page, params, permissions }) {
   if (!TABS.some((t) => t.page === page)) return <Empty text="没有这个页面" />
   const tabs = openTabs(TABS, page, permissions)
   if (!tabs.length) return <NoPermission />
+  if (TABS.some((t) => t.page === page && t.tab === params[0]) && !tabs.some((t) => t.tab === params[0])) return <NoPermission />
   const { tab, params: rest } = pickTab(tabs, params)
   return (
     <div className="tab-page">
@@ -185,7 +221,7 @@ function Workspace({ user, permissions, away }) {
   useEffect(() => {
     if (mainRef.current) mainRef.current.scrollTop = 0
   }, [page])
-  useEffect(() => fitPhone(away || page === 'mobile'), [page, away])
+  useEffect(() => fitPhone(away || page === 'mobile' || page === 'events'), [page, away])
   const [target, setTarget] = useState(null) // 有没保存的修改，想去的地址先记着
   useEffect(() => ui.on('leaving', setTarget), [])
   return (
@@ -233,6 +269,7 @@ export default function App() {
         <Workspace key={s.user.id} user={s.user} permissions={s.permissions} away={s.expired} />
       )}
       {s.expired && <Login />}
+      <Offline />
       <Toasts />
     </>
   )

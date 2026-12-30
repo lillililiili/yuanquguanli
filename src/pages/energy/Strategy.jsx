@@ -9,6 +9,13 @@ import { clock } from './charts'
 
 const kw = (v) => (v == null ? '—' : num(v, 1) + ' kW')
 
+/** 预计超出上限的，方案降完还差多少。不差返回 null */
+const short = (s) => {
+  if (s.forecastPeakKw == null || s.limitKw == null || s.expectedCutKw == null) return null
+  const left = s.forecastPeakKw - s.limitKw - s.expectedCutKw
+  return left > 0.05 ? left : null
+}
+
 /** 当天的削峰方案，新的在前。asking 是正要采纳的那一个，由页面管，曲线下面的“去处理”也能打开它 */
 export default function Strategy({ list, control, asking, setAsking }) {
   const [picked, setPicked] = useState(null)
@@ -47,7 +54,8 @@ export default function Strategy({ list, control, asking, setAsking }) {
                 ))}
               </div>
               <div className="en-actions">
-                <span>{s.status === 'FINISHED' ? '实际降了' : '预计能降'} <b className="num">{kw(s.status === 'FINISHED' ? s.actualCutKw : s.expectedCutKw)}</b></span>
+                <span>{s.status === 'FINISHED' ? '实际降了' : '预计能降'} <b className="num">{kw(s.status === 'FINISHED' ? s.actualCutKw : s.expectedCutKw)}</b>
+                  {s.status !== 'FINISHED' && short(s) && <span className="en-risk">，不够，还差 <b className="num">{kw(short(s))}</b></span>}</span>
                 {s.status === 'SUGGESTED' ? control && (
                   <button className="btn pri" onClick={() => setAsking(s)}><Icon name="ListChecks" size={16} />采纳方案</button>
                 ) : s.adoptedByName && <span className="muted">{s.adoptedByName} {clock(s.adoptedAt)} 采纳</span>}
@@ -66,6 +74,7 @@ export default function Strategy({ list, control, asking, setAsking }) {
           }}>
           马上给 {asking.actions.length} 台设备下发指令：
           <ul className="en-orders">{asking.actions.map((a) => <li key={a.deviceId}>{a.deviceName}：{a.action}</li>)}</ul>
+          {short(asking) && <p className="en-risk">降完还差 {kw(short(asking))}，要另外想办法。</p>}
         </Confirm>
       )}
     </Card>

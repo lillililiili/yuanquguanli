@@ -138,7 +138,7 @@ class SignalReceiver {
         String no = "Z" + z.id() + "-" + r.collectedAt().toInstant().toEpochMilli();
         mapper.setZoneAlarm(z.id(), no, r.collectedAt());
         alarms.report(new Signal("PERIMETER", no, "SECURITY", "URGENT", z.name() + "报警", z.code() + " 防区报警", r.deviceId(),
-            null, null, null, r.collectedAt()));
+            null, null, null, r.collectedAt(), z.name()));
       } else if (!on && z.alarmSignalNo() != null) {
         mapper.setZoneAlarm(z.id(), null, null);
         alarms.recovered("PERIMETER", z.alarmSignalNo(), r.collectedAt());

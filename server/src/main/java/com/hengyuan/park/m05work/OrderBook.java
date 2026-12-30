@@ -19,6 +19,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -157,6 +158,11 @@ class OrderBook implements EventOrders {
   public Brief find(long eventId) {
     Order o = orders.ofEvent(eventId);
     return o == null ? null : new Brief(o.id, o.orderNo);
+  }
+
+  @Override
+  public Map<Long, Integer> openCounts() {
+    return orders.loads(OffsetDateTime.now()).stream().collect(Collectors.toMap(OrderMapper.Load::assigneeId, OrderMapper.Load::openCount));
   }
 
   @Override

@@ -146,6 +146,7 @@ class EventApiTest extends ApiTestBase {
     e = refresh(e);
     assertThat(e.get("statusText").asString()).isEqualTo("待复核");
     assertThat(e.at("/files/0/id").asString()).isEqualTo(photo);
+    assertThat(e.at("/files/0/attachedAt").isNull()).isFalse();
     assertThat(duty.raw("GET", "/files/" + photo, null).statusCode()).isEqualTo(200);
     assertThat(new Client().login("other", PASSWORD).raw("GET", "/files/" + photo, null).statusCode()).isEqualTo(404);
     assertThat(act(duty, e, "review", Map.of("passed", false)).data().at("/fieldErrors/comment").asString()).isEqualTo("请填退回原因");
@@ -387,7 +388,39 @@ class EventApiTest extends ApiTestBase {
     reading("41", t.plusSeconds(100), false);
     reading("41", t.plusSeconds(160), false);
     assertThat(count("events")).isEqualTo(1); // 没归档，并进原来的事件
-    assertThat(refresh(e).get("signalCount").asInt()).isEqualTo(2);
+    e = refresh(e);
+    assertThat(e.get("signalCount").asInt()).isEqualTo(2);
+    assertThat(e.get("signals").size()).isEqualTo(2);
+    assertThat(e.at("/signals/0/value").asInt()).isEqualTo(41);
+    assertThat(e.at("/signals/0/recoveredAt").isNull()).isTrue();
+    assertThat(e.at("/signals/1/recoveredAt").isNull()).isFalse();
+  }
+
+  @Test
+  void 室外也能登记_围栏报警写防区名() throws Exception {
+    Map<String, Object> q = new HashMap<>(Map.of("title", "路灯不亮", "category", "DEVICE", "level", "NORMAL"));
+    assertThat(duty.call("POST", "/events", q, "Idempotency-Key", key()).data().at("/fieldErrors/buildingId").asString()).isEqualTo("请选位置");
+    q.put("outdoorPlace", "停车场");
+    JsonNode e = ok(duty.call("POST", "/events", q, "Idempotency-Key", key()));
+    assertThat(e.get("buildingName").asString()).isEqualTo("停车场");
+    assertThat(e.get("buildingId").isNull()).isTrue();
+    alarms.report(new Signal("PERIMETER", "zone-9", "SECURITY", "URGENT", "东侧围栏报警", "Z09 防区报警", null, null, null, null,
+        OffsetDateTime.now(), "东侧围栏"));
+    assertThat(duty.call("GET", "/events?category=SECURITY", null).data().at("/items/0/buildingName").asString()).isEqualTo("东侧围栏");
+  }
+
+  @Test
+  void 选人时看得到手上几单_打开单据通知就算已读() throws Exception {
+    JsonNode e = dispatched();
+    JsonNode people = ok(duty.call("GET", "/events/people", null));
+    for (JsonNode p : people) {
+      assertThat(p.get("openCount").asInt()).isEqualTo(p.get("id").asLong() == user("worker") ? 1 : 0);
+    }
+    int before = worker.call("GET", "/notifications?unread=true", null).data().get("total").asInt();
+    long order = db.queryForObject("SELECT count(*) FROM notifications WHERE biz_type = 'work_order' AND receiver_id = ?", Long.class, user("worker"));
+    Reply r = worker.call("PUT", "/notifications/read", Map.of("bizType", "work_order", "bizId", e.get("workOrderId").asString()));
+    assertThat(r.data().get("unreadCount").asLong()).isEqualTo(before - order);
+    assertThat(order).isPositive();
   }
 
   @Test

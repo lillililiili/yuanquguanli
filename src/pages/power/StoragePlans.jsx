@@ -13,7 +13,7 @@ const canCancel = (p) => ['PENDING', 'SENT', 'RUNNING'].includes(p.status) && !p
 const toTime = (v) => (v ? v + ':00+08:00' : null)
 
 /** 某一天的充放电计划。list 是 useLoad 的结果 */
-export default function StoragePlans({ list, storages, control }) {
+export default function StoragePlans({ list, storages, control, onDay }) {
   const [creating, setCreating] = useState(false)
   const [viewing, setViewing] = useState(null)
   const [sending, setSending] = useState(null)
@@ -52,8 +52,9 @@ export default function StoragePlans({ list, storages, control }) {
       )}
       {creating && (
         <CreatePlan storages={storages} onClose={() => setCreating(false)}
-          onSaved={() => {
+          onSaved={(p) => {
             setCreating(false)
+            onDay(dateTime(p.startAt).slice(0, 10)) // 列表跳到计划那一天
             done('已保存，下发后才会执行')
           }} />
       )}
@@ -138,8 +139,7 @@ function CreatePlan({ storages, onClose, onSaved }) {
       ...form, powerKw: n(form.powerKw), minSocPct: n(form.minSocPct), maxSocPct: n(form.maxSocPct),
       startAt: toTime(form.startAt), endAt: toTime(form.endAt),
     }
-    await createStoragePlan(body, keyFor(body))
-    onSaved()
+    onSaved(await createStoragePlan(body, keyFor(body)))
   })
   const max = storages.find((s) => s.id === form.nodeId)?.ratedCapacityKva
   const edit = (k) => (e) => setForm({ ...form, [k]: e.target.value })

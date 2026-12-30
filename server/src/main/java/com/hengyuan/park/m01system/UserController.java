@@ -32,7 +32,8 @@ class UserController {
   }
 
   record UserView(Long id, String username, String realName, String phoneMasked, Long departmentId, String departmentName,
-      String roleCode, String roleName, UserStatus status, OffsetDateTime lastLoginAt) {}
+      String roleCode, String roleName, UserStatus status, OffsetDateTime lastLoginAt,
+      /** 输错密码太多被锁到几点，没锁是 null。 */ OffsetDateTime lockedUntil) {}
 
   /** 初始密码只在这里出现一次，库里只有哈希。 */
   record CreatedView(UserView user, String initialPassword) {}
@@ -69,7 +70,7 @@ class UserController {
         new Column<>("角色", 14, UserView::roleName),
         new Column<>("手机", 16, UserView::phoneMasked),
         new Column<>("最近登录", 22, UserView::lastLoginAt),
-        new Column<>("状态", 10, UserView::status)),
+        new Column<>("状态", 10, u -> u.lockedUntil() == null ? u.status().text() : "已锁定")),
         p -> service.list(f, new PageQuery(p, PageQuery.MAX_SIZE, sort)));
   }
 
@@ -101,6 +102,12 @@ class UserController {
   @PutMapping("/{id}/status")
   ApiResponse<UserView> status(@PathVariable long id, @Valid @RequestBody StatusRequest q) {
     return ApiResponse.ok(service.setStatus(id, q.status(), Auth.user()));
+  }
+
+  @LogAction(module = "M01", value = "解锁账号")
+  @PostMapping("/{id}/unlock")
+  ApiResponse<UserView> unlock(@PathVariable long id) {
+    return ApiResponse.ok(service.unlock(id, Auth.user()));
   }
 
   @LogAction(module = "M01", value = "重置密码")

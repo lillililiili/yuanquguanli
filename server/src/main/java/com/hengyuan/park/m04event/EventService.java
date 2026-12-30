@@ -32,12 +32,14 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -141,7 +143,13 @@ class EventService implements EventFlow, EventDirectory {
         linkages.of(e.id).stream().map(LinkageView::of).toList(),
         order == null ? List.of() : files.of("work_order", order.id()),
         signals.snapshots(e.id).stream().map(this::view).toList(), allowed(e, Auth.user()),
-        e.status == Status.ARCHIVED ? null : signals.stillActive(e.id), impact(e));
+        e.status != Status.ARCHIVED && signals.stillActive(e.id), e.status == Status.ARCHIVED ? null : signals.currentValue(e.id),
+        signals.ofEvent(e.id), e.status == Status.PENDING_NOTIFY ? defaultReceivers(e.level) : List.of(), impact(e));
+  }
+
+  private List<Long> defaultReceivers(Level level) {
+    List<Long> set = settings.notifyReceivers(level.name());
+    return users.withPermission(Permission.EVENT_VIEW).stream().map(UserBrief::id).filter(set::contains).toList();
   }
 
   private Impact impact(Event e) {
@@ -179,8 +187,9 @@ class EventService implements EventFlow, EventDirectory {
   }
 
   List<Person> people() {
-    return users.withPermission(Permission.EVENT_VIEW).stream()
-        .map(u -> new Person(u.id(), u.realName(), u.departmentName(), HANDLER_ROLES.contains(u.roleCode()))).toList();
+    Map<Long, Integer> open = orders.openCounts();
+    return users.withPermission(Permission.EVENT_VIEW).stream().map(u -> new Person(u.id(), u.realName(), u.departmentName(),
+        HANDLER_ROLES.contains(u.roleCode()), open.getOrDefault(u.id(), 0))).toList();
   }
 
   @Override
@@ -219,7 +228,8 @@ class EventService implements EventFlow, EventDirectory {
       e.deviceId = n.device().id();
       e.deviceNameSnapshot = n.device().name();
       e.assetNoSnapshot = n.device().assetNo();
-      p = n.device().place();
+      // 设备没登记在哪栋楼，就用报的人写的地点
+      if (p == null || n.device().place() != null && n.device().place().buildingId() != null) p = n.device().place();
     }
     if (p != null) {
       e.buildingId = p.buildingId();
@@ -270,8 +280,10 @@ class EventService implements EventFlow, EventDirectory {
     if (q.deviceId() != null) {
       device = assets.device(q.deviceId());
       if (device == null) throw BizException.field("deviceId", "没有这台设备");
+    } else if (q.buildingId() == null && q.outdoorPlace() != null && !q.outdoorPlace().isBlank()) {
+      place = Place.outdoor(q.outdoorPlace().strip());
     } else {
-      if (q.buildingId() == null) throw BizException.field("buildingId", "请选楼栋");
+      if (q.buildingId() == null) throw BizException.field("buildingId", "请选位置");
       place = assets.place(q.buildingId(), q.floorId(), q.roomId());
       if (place == null) throw BizException.field("buildingId", "楼栋、楼层、房间对不上，请重新选");
     }
@@ -356,6 +368,13 @@ class EventService implements EventFlow, EventDirectory {
     move(e, Status.PENDING_ACCEPT, "派单", "派给" + u.realName() + "，工单 " + order.orderNo()
         + (content == null ? "" : "。" + content), e.dispatchedAt);
     return detail(e);
+  }
+
+  @Override
+  public Map<Long, Trigger> triggers(Collection<Long> eventIds) {
+    if (eventIds.isEmpty()) return Map.of();
+    return events.selectByIds(eventIds).stream().collect(Collectors.toMap(e -> e.id, e -> new Trigger(e.level.name(), e.level.text(),
+        Views.plain(e.triggerValueSnapshot), Views.plain(e.thresholdSnapshot), e.unitSnapshot)));
   }
 
   @Override

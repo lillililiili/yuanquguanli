@@ -67,8 +67,18 @@ export function EventRow({ e, on, onClick }) {
   )
 }
 
-export function Photos({ files }) {
+/** 现场照片。退回过的，按第几次提交分开，新的在前。logs 是处理过程 */
+export function Photos({ files, logs = [] }) {
   if (!files.length) return null
+  const returned = logs.filter((l) => l.action === '复核退回').map((l) => new Date(l.happenedAt))
+  if (!returned.length) return <Grid files={files} />
+  const turns = Map.groupBy(files, (f) => returned.filter((t) => t < new Date(f.attachedAt)).length + 1)
+  return [...turns].sort(([a], [b]) => b - a).map(([n, list]) => (
+    <div key={n} className="ev-batch"><b>第 {n} 次提交</b><Grid files={list} /></div>
+  ))
+}
+
+function Grid({ files }) {
   return (
     <div className="ev-photos">
       {files.map((f) => (

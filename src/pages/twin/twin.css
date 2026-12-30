@@ -67,3 +67,5 @@ button.tw-event:hover { background: var(--sg-50); }
 .tw-picture { flex: none; }
 .tw-picture .sec-feed { aspect-ratio: 16 / 9; }
 @media (max-width: 1100px) { .tw-park, .tw-two, .tw-page .floor-overview { grid-template-columns: minmax(0, 1fr); } .tw-page { height: auto; } .tw-floor .fl-main { min-height: 600px; } }
+.tw-reasons { flex-wrap: wrap; gap: 6px; }
+.tw-reasons .tag { cursor: pointer; font-size: 13px; }

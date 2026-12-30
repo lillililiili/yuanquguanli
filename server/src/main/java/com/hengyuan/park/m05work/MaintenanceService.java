@@ -63,10 +63,14 @@ class MaintenanceService {
   }
 
   private PlanView view(Plan p) {
+    return view(p, null);
+  }
+
+  private PlanView view(Plan p, String orderNo) {
     DeviceBrief d = assets.device(p.deviceId);
     UserBrief u = p.defaultAssigneeId == null ? null : users.find(p.defaultAssigneeId);
     return new PlanView(p.id, p.name, p.deviceId, d == null ? null : d.name(), d == null ? null : d.assetNo(), p.content,
-        p.cycleDays, p.nextDueOn, p.defaultAssigneeId, u == null ? null : u.realName(), p.enabled);
+        p.cycleDays, p.nextDueOn, p.defaultAssigneeId, u == null ? null : u.realName(), p.enabled, orderNo);
   }
 
   @Transactional
@@ -93,8 +97,7 @@ class MaintenanceService {
     } catch (DuplicateKeyException e) {
       throw BizException.field(ErrorCode.DUPLICATE, "name", "这台设备已有同名计划");
     }
-    generate(p); // 今天到期的不等整点
-    return view(p);
+    return view(p, generate(p)); // 今天到期的不等整点
   }
 
   @Transactional
@@ -120,14 +123,14 @@ class MaintenanceService {
     }
   }
 
-  /** 停机漏掉几期的，只补一张，下次日期顺延到今天以后。计划这一行已经锁住。 */
-  private void generate(Plan p) {
+  /** 停机漏掉几期的，只补一张，下次日期顺延到今天以后。计划这一行已经锁住。返回派出的工单号，没派返回 null。 */
+  private String generate(Plan p) {
     LocalDate today = LocalDate.now(JsonConfig.BEIJING);
-    if (!p.enabled || p.nextDueOn.isAfter(today)) return;
+    if (!p.enabled || p.nextDueOn.isAfter(today)) return null;
     if (events.handlers().stream().noneMatch(u -> u.id().equals(p.defaultAssigneeId))) {
       notifier.send("maintenance_plan", p.id, users.withPermission(Permission.EVENT_DISPATCH).stream().map(UserBrief::id).toList(),
           "保养计划要换负责人：" + p.name + "（" + p.nextDueOn + "）", "原负责人已停用或不能接单，换人后才会生成工单。");
-      return;
+      return null;
     }
     Order o = new Order();
     o.type = Type.PLANNED;
@@ -142,5 +145,6 @@ class MaintenanceService {
     if (!book.exists(o.idempotencyKey)) book.insert(o, p.content);
     while (!p.nextDueOn.isAfter(today)) p.nextDueOn = p.nextDueOn.plusDays(p.cycleDays);
     mapper.updateById(p);
+    return o.orderNo;
   }
 }

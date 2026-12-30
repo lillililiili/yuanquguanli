@@ -123,7 +123,7 @@ function Balance({ load: { data, error, reload }, diff }) {
                   </div>
                 ))}
               </div>
-              <div className="en-note"><span>差额</span><b className="num">{num(diff, 1)}</b></div>
+              <div className="en-note"><span>差额{diff > 0 ? '（没装分表的用电和线路损耗）' : diff < 0 ? '（分项比总表多，要查电表）' : ''}</span><b className="num">{num(diff, 1)}</b></div>
             </>
           )}
         </Loading>

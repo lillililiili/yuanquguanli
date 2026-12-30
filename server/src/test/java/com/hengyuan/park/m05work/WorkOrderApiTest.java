@@ -124,6 +124,8 @@ class WorkOrderApiTest extends ApiTestBase {
     assertThat(ok(duty.call("POST", "/work-orders", b, "Idempotency-Key", key())).get("location").asString()).isEqualTo("测试楼 1F");
     b.put("roomId", 999999999);
     assertThat(duty.call("POST", "/work-orders", b, "Idempotency-Key", key()).data().at("/fieldErrors/buildingId").asString()).contains("对不上");
+    b = new HashMap<>(Map.of("type", "INSPECTION", "title", "查路灯", "assigneeId", user("worker"), "outdoorPlace", "停车场"));
+    assertThat(ok(duty.call("POST", "/work-orders", b, "Idempotency-Key", key())).get("location").asString()).isEqualTo("停车场");
   }
 
   @Test
@@ -189,6 +191,8 @@ class WorkOrderApiTest extends ApiTestBase {
     assertThat(o.get("status").asString()).isEqualTo("PROCESSING");
     assertThat(o.get("statusText").asString()).isEqualTo("待复核");
     assertThat(get(worker, "/work-orders/mine?open=true").at("/items/0/statusText").asString()).isEqualTo("待复核");
+    assertThat(get(worker, "/work-orders/mine?open=true").at("/items/0/levelText").asString()).isEqualTo("一般");
+    assertThat(o.get("levelText").asString()).isEqualTo("一般");
     assertThat(get(duty, "/work-orders?status=PROCESSING").at("/items/0/statusText").asString()).isEqualTo("待复核");
     assertThat(get(duty, "/work-orders/counts").at("/byStatus/PROCESSING").asInt()).isEqualTo(1);
     e = get(duty, path);
@@ -279,7 +283,11 @@ class WorkOrderApiTest extends ApiTestBase {
     fixed.put("defaultAssigneeId", user("other"));
     p = ok(duty.call("PUT", "/maintenance-plans/" + p.get("id").asString(), fixed));
     assertThat(p.get("nextDueOn").asString()).isEqualTo(today.plusDays(90).toString());
+    assertThat(p.get("dispatchedOrderNo").asString()).isEqualTo(db.queryForObject("SELECT order_no FROM work_orders", String.class));
     assertThat(planOrders()).isEqualTo(1);
+    fixed.put("nextDueOn", today.plusDays(1).toString());
+    p = ok(duty.call("PUT", "/maintenance-plans/" + p.get("id").asString(), fixed));
+    assertThat(p.get("dispatchedOrderNo").isNull()).isTrue();
   }
 
   @Test

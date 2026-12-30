@@ -95,3 +95,24 @@
 .ev-still svg { flex: none; margin-top: 3px; }
 .ev-around { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 12px; padding: 10px 14px; border-radius: 8px; background: #f3f9f8; color: #345463; }
 .ev-around b { display: flex; align-items: center; gap: 6px; color: #006c61; }
+.ev-main { min-width: 0; }
+.ev-back { display: none; }
+.ev-day { padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.ev-overview .ev-current { color: var(--sg-700); }
+.ev-signals { margin: 10px 0 0; font-size: 13.5px; }
+.ev-signals summary { color: var(--sg-700); cursor: pointer; }
+.ev-signals .tbl { margin-top: 8px; }
+.ev-batch > b { display: block; margin: 10px 0 6px; font-size: 13px; color: var(--t2); }
+/* 手机上列表和内容分两屏 */
+@media (max-width: 767px) {
+  .page.ev-board { display: block; }
+  .ev-opened .ev-queue, .page.ev-board:not(.ev-opened) .ev-main { display: none; }
+  .ev-queue { position: static; max-height: none; }
+  .ev-back { display: inline-flex; min-height: 40px; margin-bottom: 10px; }
+  .ev-work { grid-template-columns: minmax(0, 1fr); }
+  .ev-overview { flex-wrap: wrap; gap: 14px 26px; }
+  .ev-overview strong { font-size: 21px; }
+  .ev-detail .steps { overflow-x: auto; }
+  .route-events .inp { font-size: 16px; } /* 小于 16 像素时，苹果手机点输入框会自动放大页面 */
+  .route-events .modal .ev-two { grid-template-columns: minmax(0, 1fr); }
+}

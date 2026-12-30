@@ -21,6 +21,7 @@ export const saveRolePermissions = (code, permissions, oldPermissions) =>
 export const listUsers = (params, signal) => get('/users', params, signal)
 export const saveUser = (id, body) => (id ? put('/users/' + id, body) : post('/users', body))
 export const setUserStatus = (id, status) => put(`/users/${id}/status`, { status })
+export const unlockUser = (id) => post(`/users/${id}/unlock`)
 export const resetUserPassword = (id) => post(`/users/${id}/reset-password`)
 export const exportUsers = (params) => download('/users/export', params)
 /** 选人下拉框。params: { permission, keyword } */

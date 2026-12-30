@@ -142,6 +142,20 @@ class UserApiTest extends ApiTestBase {
   }
 
   @Test
+  void 锁定的账号列表里看得出来_能解锁() throws Exception {
+    Client c = boss();
+    db.update("UPDATE users SET locked_until = now() + interval '10 minutes' WHERE username = 'guard'");
+    assertThat(c.call("GET", "/users?keyword=guard", null).data().at("/items/0/lockedUntil").isNull()).isFalse();
+    assertThat(new Client().call("POST", "/auth/login", Map.of("username", "guard", "password", PASSWORD)).code()).isEqualTo(40103);
+    Reply r = c.call("POST", "/users/" + id("guard") + "/unlock", null);
+    assertThat(r.data().get("lockedUntil").isNull()).isTrue();
+    login("guard", PASSWORD); // 密码没变
+    db.update("UPDATE users SET locked_until = now() - interval '1 minute' WHERE username = 'guard'");
+    assertThat(c.call("GET", "/users?keyword=guard", null).data().at("/items/0/lockedUntil").isNull()).isTrue();
+    assertThat(login("guard", PASSWORD).call("POST", "/users/" + id("guard") + "/unlock", null).code()).isEqualTo(40301);
+  }
+
+  @Test
   void 不能把自己锁在外面() throws Exception {
     Client c = boss();
     String me = id("boss");

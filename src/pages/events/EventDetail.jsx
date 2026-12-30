@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Icon from '../../components/Icon'
-import { Card, ErrorBox, Loading, StatusTag, useSubmit } from '../../components/base'
+import { Card, ErrorBox, Loading, StatusTag, usePolling, useSubmit } from '../../components/base'
 import { downloadPackage, getEvent } from '../../api/event'
 import { subscribe } from '../../api/push'
 import { toast } from '../../bus'
@@ -58,6 +58,11 @@ export default function EventDetail({ id, onChanged }) {
       stop()
     }
   }, [id, load])
+
+  // 现在的读数要跟着变
+  usePolling(async () => {
+    if (shown.current && shown.current.status !== 'ARCHIVED') load()
+  }, 60_000)
 
   /** 提交后用返回的内容更新页面。别人先改了，就提示并取最新的 */
   const act = async (request) => {
@@ -198,7 +203,7 @@ function Records({ e }) {
           </li>
         ))}
       </ol>
-      {!e.allowedActions.includes('REVIEW') && <Photos files={e.files} />}{/* 复核时照片在右边“复核”里 */}
+      {!e.allowedActions.includes('REVIEW') && <Photos files={e.files} logs={e.timelines} />}{/* 复核时照片在右边“复核”里 */}
     </div>
   )
 }

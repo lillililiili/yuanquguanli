@@ -186,7 +186,7 @@ function Parking({ turn }) {
               ))}
             </div>
             <div className="row access-legend">
-              {[['free', '空闲'], ['used', '占用'], ['ev', '新能源'], ['visitor', '访客'], ['kept', '已预留']].map(([k, t]) => (
+              {[['free', '空闲'], ['used', '占用'], ['ev', '新能源'], ['visitor', '访客'], ['kept', '已预留'], ['charger', '有充电桩']].map(([k, t]) => (
                 <span key={k}><i className={k} />{t}</span>
               ))}
             </div>

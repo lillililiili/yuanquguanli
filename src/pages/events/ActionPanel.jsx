@@ -46,7 +46,7 @@ function usePeople() {
   return { ...state, load }
 }
 
-function People({ type, state, filter = () => true, picked, onPick }) {
+function People({ type, state, load, filter = () => true, picked, onPick }) {
   if (state.error) return <ErrorBox error={state.error} onRetry={state.load} />
   if (!state.people) return <Loading on style={{ minHeight: 90 }} />
   return (
@@ -54,7 +54,7 @@ function People({ type, state, filter = () => true, picked, onPick }) {
       {state.people.filter(filter).map((p) => (
         <label key={p.id} className={picked.includes(p.id) ? 'on' : ''}>
           <input type={type} name="person" checked={picked.includes(p.id)} onChange={() => onPick(p.id)} />
-          <b>{p.realName}</b><span className="muted">{p.departmentName}</span>
+          <b>{p.realName}</b><span className="muted">{p.departmentName}{load && `，手上 ${p.openCount} 单`}</span>
         </label>
       ))}
     </div>
@@ -63,7 +63,7 @@ function People({ type, state, filter = () => true, picked, onPick }) {
 
 function Notify({ e, act }) {
   const people = usePeople()
-  const [picked, setPicked] = useState([])
+  const [picked, setPicked] = useState(e.defaultReceiverIds)
   const { busy, fields, error, submit } = useSubmit(async () => {
     await act(() => notifyEvent(e.id, { receiverIds: picked, channels: ['IN_APP'], version: e.version }))
   })
@@ -91,7 +91,7 @@ function Dispatch({ e, act }) {
   return (
     <form onSubmit={submit}>
       <Heading icon="Send">派单</Heading>
-      <People type="radio" state={people} filter={(p) => p.canHandle} picked={[who]} onPick={setWho} />
+      <People type="radio" load state={people} filter={(p) => p.canHandle} picked={[who]} onPick={setWho} />
       <Field label="处置要求" error={fields.content}>
         <textarea className="inp" rows={2} maxLength={1000} value={content} onChange={(x) => setContent(x.target.value)} />
       </Field>
@@ -111,7 +111,7 @@ function Review({ e, act }) {
     <form onSubmit={submit}>
       <Heading icon="ClipboardCheck">复核</Heading>
       <Handled e={e} />
-      <Photos files={e.files} />
+      <Photos files={e.files} logs={e.timelines} />
       <Field label="复核意见（退回必填）" error={fields.comment}>
         <textarea className="inp" rows={3} maxLength={500} value={comment} onChange={(x) => setComment(x.target.value)} />
       </Field>

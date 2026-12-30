@@ -1,7 +1,7 @@
 // 用户：建账号、分角色、启停、重置密码
 import { useEffect, useState } from 'react'
 import {
-  departmentOptions, exportUsers, listRoles, listUsers, resetUserPassword, saveUser, setUserStatus,
+  departmentOptions, exportUsers, listRoles, listUsers, resetUserPassword, saveUser, setUserStatus, unlockUser,
 } from '../../api/system'
 import { toast } from '../../bus'
 import { can, useSession } from '../../session'
@@ -42,6 +42,14 @@ export default function Users() {
       toast(e.message, 'alarm')
     }
   }
+  const unlock = async (row) => {
+    try {
+      await unlockUser(row.id)
+      done('已解锁，用原来的密码就能登录')
+    } catch (e) {
+      toast(e.message, 'alarm')
+    }
+  }
   const editable = (r) => r.roleCode !== SUPER || me.roleCode === SUPER
 
   const columns = [
@@ -53,8 +61,10 @@ export default function Users() {
     { title: '最近登录', width: 170, render: (r) => dateTime(r.lastLoginAt) },
     {
       title: '状态',
-      width: 80,
-      render: (r) =>
+      width: 130,
+      render: (r) => r.lockedUntil ? (
+        <span className="tag red" title="密码输错太多次">已锁定到 {dateTime(r.lockedUntil).slice(11, 16)}</span>
+      ) :
         r.id === me.id || !editable(r) ? (
           <StatusTag code={r.status} text={r.statusText} />
         ) : (
@@ -65,11 +75,12 @@ export default function Users() {
     },
     {
       title: '操作',
-      width: 140,
+      width: 190,
       render: (r) =>
         editable(r) && (
           <>
             <button className="link-btn" onClick={() => setDialog({ type: 'edit', row: r })}>修改</button>
+            {r.lockedUntil && <button className="link-btn" onClick={() => unlock(r)}>解锁</button>}
             {r.id !== me.id && (
               <button className="link-btn" onClick={() => setDialog({ type: 'reset', row: r })}>重置密码</button>
             )}

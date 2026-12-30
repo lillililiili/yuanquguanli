@@ -95,13 +95,17 @@ final class Views {
     public final List<Action> allowedActions;
     /** 现在还在告警。归档后会重新报一条，页面要先说清楚。 */
     public final boolean alarmActive;
+    /** 触发告警的测点现在的读数，归档后不给。 */
     public final BigDecimal currentValue;
+    public final List<SignalView> signals;
+    /** 按系统设置，这个等级该通知谁。只在待通知时给。 */
+    public final List<Long> defaultReceiverIds;
     /** 同一房间（没划房间就看楼层、楼栋）的设备。没有位置为 null。 */
     public final Impact impact;
 
     EventDetail(Event e, EventOrders.Brief order, AnalysisView analysis, List<TimelineView> timelines,
         List<LinkageView> linkages, List<FileView> files, List<SnapshotView> snapshots, List<Action> allowedActions,
-        Tables.SignalMapper.Active active, Impact impact) {
+        boolean alarmActive, BigDecimal currentValue, List<SignalView> signals, List<Long> defaultReceiverIds, Impact impact) {
       super(e);
       buildingId = e.buildingId;
       floorId = e.floorId;
@@ -121,9 +125,17 @@ final class Views {
       this.files = files;
       this.snapshots = snapshots;
       this.allowedActions = allowedActions;
-      alarmActive = active != null;
-      currentValue = active == null ? null : plain(active.value());
+      this.alarmActive = alarmActive;
+      this.currentValue = plain(currentValue);
+      this.signals = signals;
+      this.defaultReceiverIds = defaultReceiverIds;
       this.impact = impact;
+    }
+  }
+
+  record SignalView(OffsetDateTime occurredAt, BigDecimal value, String unit, OffsetDateTime recoveredAt) {
+    SignalView {
+      value = plain(value);
     }
   }
 
@@ -153,8 +165,8 @@ final class Views {
 
   record Counts(Map<Status, Integer> byStatus, int total) {}
 
-  /** 可以通知、可以派单的人。canHandle 为真的才能派单。 */
-  record Person(Long id, String realName, String departmentName, boolean canHandle) {}
+  /** 可以通知、可以派单的人。canHandle 为真的才能派单，openCount 是手上没结束的工单。 */
+  record Person(Long id, String realName, String departmentName, boolean canHandle, int openCount) {}
 
   // ———— 参数 ————
 
@@ -172,7 +184,7 @@ final class Views {
 
   record CreateRequest(@NotBlank(message = "请填事件名称") @Size(max = 120, message = "名称最多 120 个字") String title,
       @NotNull(message = "请选类别") Category category, @NotNull(message = "请选等级") Level level, Long buildingId,
-      Long floorId, Long roomId, Long deviceId, OffsetDateTime occurredAt) {}
+      Long floorId, Long roomId, Long deviceId, @Size(max = 60, message = "地点最多 60 个字") String outdoorPlace, OffsetDateTime occurredAt) {}
 
   record AnalysisRequest(@NotNull(message = "请选风险等级") Risk riskLevel,
       @NotBlank(message = "请填研判结论") @Size(max = 1000, message = "结论最多 1000 个字") String summary,

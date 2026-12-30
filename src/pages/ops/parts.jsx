@@ -19,4 +19,6 @@ export function Buttons({ busy, text, onClose, danger }) {
   )
 }
 
-export const people = (team) => (team || []).map((p) => [p.id, p.realName + (p.departmentName ? `（${p.departmentName}）` : '')])
+/** 选人时看得到谁手上活多 */
+export const people = (team) =>
+  (team || []).map((p) => [p.id, `${p.realName}${p.departmentName ? `（${p.departmentName}）` : ''}，手上 ${p.openCount} 单`])

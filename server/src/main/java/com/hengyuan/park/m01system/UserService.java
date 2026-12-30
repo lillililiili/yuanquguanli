@@ -12,6 +12,7 @@ import com.hengyuan.park.common.log.LogTarget;
 import com.hengyuan.park.m01system.Entities.*;
 import com.hengyuan.park.m01system.UserController.*;
 import java.security.SecureRandom;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -80,7 +81,8 @@ class UserService {
     return list.stream().map(u -> {
       Role r = roleById.get(u.roleId);
       return new UserView(u.id, u.username, u.realName, mask(u.phone), u.departmentId,
-          u.departmentId == null ? null : names.get(u.departmentId), r.code, r.name, UserStatus.valueOf(u.status), u.lastLoginAt);
+          u.departmentId == null ? null : names.get(u.departmentId), r.code, r.name, UserStatus.valueOf(u.status), u.lastLoginAt,
+          u.lockedUntil != null && u.lockedUntil.isAfter(OffsetDateTime.now()) ? u.lockedUntil : null);
     }).toList();
   }
 
@@ -176,6 +178,14 @@ class UserService {
       users.updateById(x);
     }
     if (status == UserStatus.DISABLED) signOut(id);
+    return view(id);
+  }
+
+  @Transactional
+  UserView unlock(long id, CurrentUser by) {
+    User u = lock(id);
+    checkSuperAdmin(by, roles.selectById(u.roleId).code);
+    users.unlock(id);
     return view(id);
   }
 

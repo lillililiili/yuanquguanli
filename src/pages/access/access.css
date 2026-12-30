@@ -61,3 +61,4 @@
   .access-kpi { gap: 10px; padding: 12px; }
   .access-kpi .ic { width: 44px; height: 44px; }
 }
+.access-legend i.charger { width: 6px; height: 6px; margin: 0 3px; background: #ffd46b; }

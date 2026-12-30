@@ -300,17 +300,21 @@ class SecurityTest extends ApiTestBase {
 
   @Test
   void 复核后算准确率() throws Exception {
-    for (int i = 1; i <= 4; i++) seen("" + i, "CH-1", "PERIMETER", "PERSON", "90", now());
+    for (int i = 1; i <= 21; i++) seen("" + i, "CH-1", "PERIMETER", "PERSON", "90", now());
     assertThat(find("/algorithms", "周界入侵、攀爬").get("accuracyPct").isNull()).isTrue();
-    JsonNode items = get("/recognitions").get("items");
-    for (int i = 0; i < 3; i++) {
+    JsonNode items = get("/recognitions?pageSize=100").get("items");
+    for (int i = 0; i < 20; i++) {
+      if (i == 19) {
+        assertThat(find("/algorithms", "周界入侵、攀爬").get("accuracyPct").isNull()).isTrue(); // 只复核了 19 条，先不算
+        assertThat(find("/algorithms", "周界入侵、攀爬").get("sampleCount").asInt()).isEqualTo(19);
+      }
       Reply r = guard.call("PUT", "/recognitions/" + items.get(i).get("id").asString() + "/review",
           Map.of("reviewResult", i == 0 ? "WRONG" : "CORRECT"));
       assertThat(r.data().get("reviewResultText").asString()).isEqualTo(i == 0 ? "识别错误" : "识别正确");
     }
     JsonNode a = find("/algorithms", "周界入侵、攀爬");
-    assertThat(a.get("accuracyPct").decimalValue()).isEqualByComparingTo("66.7");
-    assertThat(a.get("sampleCount").asInt()).isEqualTo(3);
+    assertThat(a.get("accuracyPct").decimalValue()).isEqualByComparingTo("95");
+    assertThat(a.get("sampleCount").asInt()).isEqualTo(20);
     assertThat(a.get("lastCapturedAt").isNull()).isFalse();
   }
 

@@ -7,6 +7,8 @@ import { subscribe } from '../../api/push'
 import { go } from '../../bus'
 import { dateTime, text } from '../../format'
 import { useSession } from '../../session'
+import { readAbout } from '../../api/event'
+import { LevelTag } from '../events/parts'
 import Task from './Task'
 import { useOutbox, withPending } from './outbox'
 import './mobile.css'
@@ -54,6 +56,9 @@ export default function Mine({ params }) {
     keep(order)
     load()
   })
+  useEffect(() => {
+    if (params[0]) readAbout('work_order', params[0])
+  }, [params[0], turn])
   const change = (value) => {
     setOpen(value)
     setSize(SIZE)
@@ -81,7 +86,7 @@ export default function Mine({ params }) {
               const waiting = outbox.items.some((i) => i.orderId === o.id)
               return (
                 <button key={o.id} className={'mo-item' + (o.id === id ? ' on' : '')} onClick={() => go('#/mobile/' + o.id)}>
-                  <span className="row"><b className="grow">{o.title}</b><StatusTag code={o.status} text={o.statusText} /></span>
+                  <span className="row"><b className="grow">{o.title}</b>{o.levelText && <LevelTag e={o} />}<StatusTag code={o.status} text={o.statusText} /></span>
                   <span className="mo-sub">{text(o.location)}<span className="num">{dateTime(o.createdAt).slice(5, 16)}</span></span>
                   {waiting && <span className="mo-wait">有内容没上传</span>}
                 </button>

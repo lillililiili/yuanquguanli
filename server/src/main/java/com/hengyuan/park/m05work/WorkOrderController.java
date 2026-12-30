@@ -11,6 +11,7 @@ import com.hengyuan.park.common.export.ExcelExporter.Column;
 import com.hengyuan.park.common.file.FileController.FileView;
 import com.hengyuan.park.common.idem.Idempotent;
 import com.hengyuan.park.common.log.LogAction;
+import com.hengyuan.park.m04event.EventFlow;
 import com.hengyuan.park.m05work.Enums.*;
 import com.hengyuan.park.m05work.Tables.Order;
 import com.hengyuan.park.m05work.Tables.OrderLog;
@@ -55,6 +56,23 @@ class WorkOrderController {
     public final Long eventId;
     public final String eventNo;
     public final int version;
+    /** 来自事件的才有：紧急程度、报警时的数。 */
+    public String level;
+    public String levelText;
+    public BigDecimal triggerValue;
+    public BigDecimal threshold;
+    public String unit;
+
+    OrderView with(EventFlow.Trigger t) {
+      if (t != null) {
+        level = t.level();
+        levelText = t.levelText();
+        triggerValue = t.value();
+        threshold = t.threshold();
+        unit = t.unit();
+      }
+      return this;
+    }
 
     OrderView(Order o) {
       id = o.id;
@@ -130,7 +148,7 @@ class WorkOrderController {
   record CreateRequest(@NotNull(message = "请选类型") Type type,
       @NotBlank(message = "请填工单名称") @Size(max = 120, message = "名称最多 120 个字") String title,
       @Size(max = 1000, message = "内容最多 1000 个字") String content, Long deviceId,
-      Long buildingId, Long floorId, Long roomId,
+      Long buildingId, Long floorId, Long roomId, @Size(max = 60, message = "地点最多 60 个字") String outdoorPlace,
       @NotNull(message = "请选负责人") Long assigneeId) {}
 
   record ReassignRequest(@NotNull(message = "请选负责人") Long assigneeId,

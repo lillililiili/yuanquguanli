@@ -6,7 +6,7 @@ import { getOrder } from '../../api/work'
 import { go, toast } from '../../bus'
 import { dateTime, text } from '../../format'
 import { can, useSession } from '../../session'
-import { Photos } from '../events/parts'
+import { LevelTag, Photos, reading } from '../events/parts'
 import '../events/events.css'
 import { withPending } from './outbox'
 import { shrink } from './photo'
@@ -72,6 +72,14 @@ export default function Task({ id, turn, order, onLoaded, onDropped, outbox }) {
     <>
       {back}
       <Card title={o.title} right={<StatusTag code={o.status} text={o.statusText} />}>
+        {o.levelText && (
+          <div className="mo-alarm" data-level={o.level}>
+            <LevelTag e={o} />
+            {o.triggerValue != null && (
+              <span>报警时 <b className="num">{reading(o.triggerValue, o.unit)}</b>{o.threshold != null && `，阈值 ${reading(o.threshold, o.unit)}`}</span>
+            )}
+          </div>
+        )}
         <dl className="mo-facts">
           <div><dt>工单</dt><dd className="num">{o.orderNo}</dd></div>
           <div><dt>位置</dt><dd>{text(o.location)}</dd></div>
@@ -106,7 +114,7 @@ export default function Task({ id, turn, order, onLoaded, onDropped, outbox }) {
       )}
       {o.result && !o.allowedActions.includes('SUBMIT') && <Card title="处置结果"><p className="mo-text">{o.result}</p></Card>}
       {o.closeReason && <Card title="关闭原因"><p className="mo-text">{o.closeReason}</p></Card>}
-      {o.files.length > 0 && <Card title="现场照片"><Photos files={o.files} /></Card>}
+      {o.files.length > 0 && <Card title="现场照片"><Photos files={o.files} logs={order.logs} /></Card>}
       {o.logs.length > 0 && <Card title="处理过程">
         <ol className="mo-logs">
           {o.logs.map((l, i) => (

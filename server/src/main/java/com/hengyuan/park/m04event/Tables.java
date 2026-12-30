@@ -190,6 +190,19 @@ final class Tables {
         WHERE first_no = 1 OR last_no <= 11 ORDER BY first_no""")
     List<SnapshotRow> snapshots(@Param("eventId") long eventId);
 
+    /** 每次告警的时间和数值，新的在前，最多 20 条。 */
+    @Select("""
+        SELECT occurred_at, value_num AS value, unit, recovered_at FROM alarm_signals
+        WHERE event_id = #{eventId} ORDER BY occurred_at DESC, id DESC LIMIT 20""")
+    List<Views.SignalView> ofEvent(@Param("eventId") long eventId);
+
+    /** 触发告警的测点现在的读数，超过 10 分钟没有新读数返回 null。 */
+    @Select("""
+        SELECT v.value_num FROM alarm_signals s JOIN v_point_value v ON v.collected_at > now() - interval '10 minutes'
+            AND v.point_id = substring(s.source_signal_no FROM '^R[0-9]+-P([0-9]+)-')::bigint
+        WHERE s.event_id = #{eventId} AND s.source = 'M04' ORDER BY s.id DESC LIMIT 1""")
+    BigDecimal currentValue(@Param("eventId") long eventId);
+
     /** 这个事件还有几条告警没恢复。 */
     @Select("SELECT count(*)::int FROM alarm_signals WHERE event_id = #{eventId} AND recovered_at IS NULL")
     int active(@Param("eventId") long eventId);
@@ -214,16 +227,12 @@ final class Tables {
         </script>""")
     Around around(@Param("buildingId") Long buildingId, @Param("floorId") Long floorId, @Param("roomId") Long roomId);
 
-    /** 还在告警的信号里最近一条。只看会报恢复的来源，视频识别和通行异常不算；规则停用了也不算。 */
-    record Active(BigDecimal value, String unit) {}
-
+    /** 还在不在告警。只看会报恢复的来源，视频识别和通行异常不算；规则停用了也不算。 */
     @Select("""
-        SELECT v.value_num AS value, s.unit FROM alarm_signals s LEFT JOIN event_rules r ON r.id = s.rule_id
-          LEFT JOIN v_point_value v ON v.collected_at > now() - interval '10 minutes'
-            AND v.point_id = substring(s.source_signal_no FROM '^R[0-9]+-P([0-9]+)-')::bigint AND s.source = 'M04'
+        SELECT EXISTS (SELECT 1 FROM alarm_signals s LEFT JOIN event_rules r ON r.id = s.rule_id
         WHERE s.event_id = #{eventId} AND s.recovered_at IS NULL AND s.source IN ('M04','M06','PERIMETER','GATEWAY')
-          AND (s.rule_id IS NULL OR (r.enabled AND r.deleted_at IS NULL)) ORDER BY s.id DESC LIMIT 1""")
-    Active stillActive(@Param("eventId") long eventId);
+          AND (s.rule_id IS NULL OR (r.enabled AND r.deleted_at IS NULL)))""")
+    boolean stillActive(@Param("eventId") long eventId);
 
     /** 程序重启后，接着上次没恢复的告警判断，不重复报。 */
     @Select("""

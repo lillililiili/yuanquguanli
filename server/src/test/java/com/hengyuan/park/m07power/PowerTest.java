@@ -259,6 +259,24 @@ class PowerTest extends ApiTestBase {
   }
 
   @Test
+  void 正在超限的量标出来_恢复就不标() throws Exception {
+    send(r("TR1.OIL_TEMP_C", "97", now()));
+    assertThat(realtime("TR1").get("alarmMetrics").size()).isZero();
+    long rule = db.queryForObject("INSERT INTO event_rules (name, category, level, condition, duration_seconds, enabled) "
+        + "VALUES ('油温高', 'DEVICE', 'IMPORTANT', '{}', 0, true) RETURNING id", Long.class);
+    try {
+      db.update("INSERT INTO alarm_signals (source, source_signal_no, rule_id, content, occurred_at, received_at) "
+          + "VALUES ('M04', ?, ?, '油温高', now(), now())", "R" + rule + "-P" + point.get("TR1.OIL_TEMP_C") + "-1", rule);
+      assertThat(realtime("TR1").at("/alarmMetrics/0").asString()).isEqualTo("OIL_TEMP_C");
+      db.update("UPDATE alarm_signals SET recovered_at = now() WHERE rule_id = ?", rule);
+      assertThat(realtime("TR1").get("alarmMetrics").size()).isZero();
+    } finally {
+      db.update("DELETE FROM alarm_signals WHERE rule_id = ?", rule);
+      db.update("DELETE FROM event_rules WHERE id = ?", rule);
+    }
+  }
+
+  @Test
   void 接线图和权限() throws Exception {
     JsonNode t = get("/power/topology");
     assertThat(t.get("nodes").size()).isEqualTo(7);

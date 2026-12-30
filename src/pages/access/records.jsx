@@ -68,10 +68,9 @@ export function RecordsModal({ onPick, onClose }) {
           </select>
           <select className="inp" aria-label="结果" value={q.result || ''} onChange={set('result')}>
             <option value="">全部结果</option>
-            <option value="PASSED,ALARM">已放行</option>
-            <option value="PASSED">通过</option>
+            <option value="PASSED,ALARM">放行（含有告警的）</option>
+            <option value="ALARM">有告警的</option>
             <option value="DENIED">拒绝</option>
-            <option value="ALARM">告警</option>
           </select>
           <KeywordBox placeholder="姓名、车牌、部门" width={170} value={q.keyword} onSearch={(keyword) => list.setFilter({ keyword })} />
         </FilterBar>
