@@ -169,9 +169,11 @@ final class Tables {
     @Update("UPDATE alarm_signals SET event_id = #{eventId}, updated_at = now() WHERE source = #{source} AND source_signal_no = #{no}")
     int attach(@Param("source") String source, @Param("no") String no, @Param("eventId") long eventId);
 
+    /** 归档后重新报过的，前几条编号只有末尾的数字不同，一起算恢复。 */
     @Update("""
         UPDATE alarm_signals SET recovered_at = #{at}, updated_at = now()
-        WHERE source = #{source} AND source_signal_no = #{no} AND recovered_at IS NULL""")
+        WHERE source = #{source} AND recovered_at IS NULL
+          AND (source_signal_no = #{no} OR starts_with(source_signal_no, substring(#{no} FROM '^(.+-)[0-9]+$')))""")
     int recover(@Param("source") String source, @Param("no") String no, @Param("at") OffsetDateTime at);
 
     @Select("SELECT event_id FROM alarm_signals WHERE source = #{source} AND source_signal_no = #{no}")

@@ -448,6 +448,7 @@ class EventApiTest extends ApiTestBase {
     assertThat(again.get("signalCount").asInt()).isEqualTo(1);
     reading("80", t.plusSeconds(110), false);
     assertThat(refresh(again).get("alarmActive").asBoolean()).isFalse();
+    assertThat(db.queryForObject("SELECT count(*) FROM alarm_signals WHERE recovered_at IS NULL", Integer.class)).isZero(); // 归档前那条也恢复了
     ok(act(duty, refresh(again), "false-alarm", Map.of("reason", "试验")));
     reading("80", t.plusSeconds(300), false);
     assertThat(count("events")).isEqualTo(2); // 恢复了就不再报
