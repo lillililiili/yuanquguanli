@@ -51,6 +51,12 @@ export function subscribe(topic, onMessage, onReconnect) {
   }
 }
 
+/** 重新登录后接着收，并补上中间漏掉的 */
+export function reconnect() {
+  wasOpen = true
+  connect()
+}
+
 export function disconnect() {
   clearTimeout(timer)
   wasOpen = false

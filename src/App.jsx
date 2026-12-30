@@ -6,7 +6,7 @@ import Login from './pages/Login'
 import { HEADER_TOOLS, TABS } from './pages/registry'
 import { NAV, OTHER, openPages, openTabs, pickTab } from './nav'
 import { can, logout, restore, useSession } from './session'
-import { go, ui } from './bus'
+import { go, leaving, ui } from './bus'
 import { dateTime } from './format'
 
 // 手机：触屏且短边小于 768
@@ -24,7 +24,14 @@ function useRoute() {
   }
   const [r, setR] = useState(parse)
   useEffect(() => {
-    const fn = () => setR(parse())
+    const fn = (e) => {
+      if (leaving.guard) {
+        const to = location.hash
+        history.replaceState(null, '', new URL(e.oldURL).hash || '#/')
+        return ui.emit('leaving', to)
+      }
+      setR(parse())
+    }
     window.addEventListener('hashchange', fn)
     return () => window.removeEventListener('hashchange', fn)
   }, [])
@@ -168,7 +175,7 @@ function Main({ page, params, permissions }) {
   )
 }
 
-function Workspace({ user, permissions }) {
+function Workspace({ user, permissions, away }) {
   const route = useRoute()
   const pages = openPages([...NAV, ...OTHER], TABS, permissions)
   const first = (PHONE && pages.find((p) => p.key === 'mobile')) || pages[0]
@@ -178,9 +185,11 @@ function Workspace({ user, permissions }) {
   useEffect(() => {
     if (mainRef.current) mainRef.current.scrollTop = 0
   }, [page])
-  useEffect(() => fitPhone(page === 'mobile'), [page])
+  useEffect(() => fitPhone(away || page === 'mobile'), [page, away])
+  const [target, setTarget] = useState(null) // 有没保存的修改，想去的地址先记着
+  useEffect(() => ui.on('leaving', setTarget), [])
   return (
-    <div className={'app route-' + page}>
+    <div className={'app route-' + page + (away ? ' away' : '')} inert={away ? '' : undefined}>
       {page !== 'screen' && (
         <Header page={page} user={user} permissions={permissions}
           onPassword={() => setDialog('password')} onLogout={() => setDialog('logout')} />
@@ -192,6 +201,14 @@ function Workspace({ user, permissions }) {
       </div>
       {user.mustChangePassword ? <ChangePassword forced onLogout={logout} />
         : dialog === 'password' && <ChangePassword onClose={() => setDialog(null)} />}
+      {target && (
+        <Confirm title="还没保存" okText="不保存，离开" danger onClose={() => setTarget(null)}
+          onOk={() => {
+            leaving.guard = false
+            setTarget(null)
+            location.hash = target
+          }}>离开后，改的内容就没了。</Confirm>
+      )}
       {dialog === 'logout' && (
         <Confirm title="退出登录" okText="退出" onOk={logout} onClose={() => setDialog(null)}>没保存的内容会丢失。</Confirm>
       )}
@@ -205,14 +222,17 @@ export default function App() {
     restore()
   }, [])
   useEffect(() => {
-    if (s.status !== 'in') fitPhone(true)
-  }, [s.status])
+    if (s.status !== 'in' || s.expired) fitPhone(true)
+  }, [s.status, s.expired])
   return (
     <>
       {s.status === 'loading' && <Empty text="加载中…" icon="Loader" />}
       {s.status === 'error' && <ErrorBox error={{ message: s.notice, http: 0 }} onRetry={restore} />}
       {s.status === 'out' && <Login />}
-      {s.status === 'in' && <Workspace user={s.user} permissions={s.permissions} />}
+      {s.status === 'in' && (
+        <Workspace key={s.user.id} user={s.user} permissions={s.permissions} away={s.expired} />
+      )}
+      {s.expired && <Login />}
       <Toasts />
     </>
   )

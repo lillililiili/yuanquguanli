@@ -5,6 +5,12 @@ const BASE = '/api/v1'
 const TIMEOUT = 20_000
 let csrfToken = null
 
+/** 登录过期后，重新登录前别的请求都不发 */
+let expired = false
+export function setExpired(on) {
+  expired = on
+}
+
 export function setCsrfToken(token) {
   csrfToken = token
 }
@@ -39,6 +45,7 @@ function query(params) {
 }
 
 async function send(method, path, { params, body, form, key, signal, limit } = {}) {
+  if (expired && path !== '/auth/login') throw new ApiError('登录已过期，请重新登录', { code: LOGIN_EXPIRED, http: 401 })
   const headers = { Accept: 'application/json' }
   if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken
   if (key) headers['Idempotency-Key'] = key

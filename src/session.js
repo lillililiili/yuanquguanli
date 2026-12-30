@@ -1,12 +1,13 @@
 // 当前登录人。只放内存，刷新后向后端重新要。
 import { useSyncExternalStore } from 'react'
 import * as api from './api/system'
-import { ApiError, LOGIN_EXPIRED, setCsrfToken } from './api/request'
-import { connect, disconnect } from './api/push'
+import { ApiError, LOGIN_EXPIRED, setCsrfToken, setExpired } from './api/request'
+import { connect, disconnect, reconnect } from './api/push'
 import { ui } from './bus'
 
 // status: loading 正在确认 / in 已登录 / out 未登录 / error 连不上后端
-let state = { status: 'loading', user: null, permissions: [], notice: '' }
+// expired：登录过期。页面先留着不拆，重新登录后没保存的内容还在
+let state = { status: 'loading', user: null, permissions: [], notice: '', expired: false }
 const listeners = new Set()
 
 function set(next) {
@@ -20,14 +21,21 @@ const SEEN = 'park-signed-in'
 function enter(me) {
   localStorage.setItem(SEEN, '1')
   setCsrfToken(me.csrfToken)
-  set({ status: 'in', user: me.user, permissions: me.permissions, notice: '' })
+  const back = state.expired
+  setExpired(false)
+  set({ status: 'in', user: me.user, permissions: me.permissions, notice: '', expired: false })
+  if (back) {
+    reconnect()
+    window.dispatchEvent(new Event('online')) // 页面上的数据马上重新取
+  }
 }
 
 function leave(notice = '') {
   setCsrfToken(null)
+  setExpired(false)
   disconnect()
   localStorage.removeItem(SEEN)
-  set({ status: 'out', user: null, permissions: [], notice })
+  set({ status: 'out', user: null, permissions: [], notice, expired: false })
 }
 
 export async function restore() {
@@ -54,12 +62,17 @@ export async function logout() {
   leave()
 }
 
-ui.on('login-expired', () => state.status === 'in' && leave('登录已过期，请重新登录'))
+ui.on('login-expired', () => {
+  if (state.status !== 'in' || state.expired) return
+  setExpired(true)
+  disconnect()
+  set({ expired: true, notice: '登录已过期，请重新登录' })
+})
 ui.on('must-change-password', () => state.user && set({ user: { ...state.user, mustChangePassword: true } }))
 
 // 推送被后端断开：还登录着就换上新权限再连，页面上正在填的内容不受影响；已失效时请求本身会退到登录页
 ui.on('push-refused', async function check() {
-  if (state.status !== 'in') return
+  if (state.status !== 'in' || state.expired) return
   try {
     enter(await api.me())
     connect()

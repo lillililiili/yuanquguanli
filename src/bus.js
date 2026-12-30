@@ -13,6 +13,8 @@ export const ui = {
 export function toast(text, type = 'info') {
   ui.emit('toast', { text, type, id: Math.random() })
 }
+/** 有没保存的修改时 guard 为 true，App 换页前先问 */
+export const leaving = { guard: false }
 export function go(hash) {
   if (location.hash !== hash) location.hash = hash
 }

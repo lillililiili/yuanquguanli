@@ -37,6 +37,6 @@ it('推送被断开：还登录着就换上新权限重连，已失效就退到�
   vi.stubGlobal('fetch', async () => reply({ code: 40101, message: '登录已过期，请重新登录' }, 401))
   sockets[1].readyState = 3
   await act(async () => sockets[1].onclose({ code: 4401 }))
-  await vi.waitFor(() => expect(now.status).toBe('out'))
+  await vi.waitFor(() => expect(now.expired).toBe(true))
   expect(sockets).toHaveLength(2)
 })

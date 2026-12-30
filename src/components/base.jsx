@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Icon from './Icon'
 import { shortId } from '../format'
-import { toast } from '../bus'
+import { LOGIN_EXPIRED } from '../api/request'
+import { leaving, toast } from '../bus'
 
 export function Card({ title, sub, right, children, className = '', style, bodyStyle, id }) {
   return (
@@ -57,29 +58,95 @@ export function Bar({ v, color }) {
   )
 }
 
+const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]'
+const opened = [] // 开着的弹窗，最后一个在最上面
+
+/** 弹窗。Esc、点外面、点 × 都能关；填过东西先问一句。onClose 不给就关不了 */
 export function Modal({ title, icon = 'Info', width = 560, onClose, children, foot }) {
+  const box = useRef(null)
+  const [before] = useState(() => document.activeElement) // 关掉后焦点还给它
+  const dirty = useRef(false)
+  const [asking, setAsking] = useState(false)
+  const leave = () => onClose && (dirty.current ? setAsking(true) : onClose())
+  const esc = useRef(leave)
+  esc.current = leave
+  useEffect(() => {
+    const me = box.current
+    opened.push(me)
+    if (!me.contains(document.activeElement)) me.focus()
+    const onKey = (e) => {
+      if (opened.at(-1) !== me || me.closest('[inert]') || e.isComposing) return
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault()
+        return esc.current()
+      }
+      if (e.key !== 'Tab') return
+      const all = [...me.querySelectorAll(FOCUSABLE)].filter((x) => x.offsetParent)
+      const now = document.activeElement
+      const out = !me.contains(now) || now === me
+      if (e.shiftKey ? out || now === all[0] : out || now === all.at(-1)) {
+        e.preventDefault()
+        ;(e.shiftKey ? all.at(-1) : all[0])?.focus()
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      opened.splice(opened.indexOf(me), 1)
+      if (before?.isConnected) before.focus({ preventScroll: true })
+    }
+  }, [])
+  // 只有表单里填的算，列表弹窗的筛选框不算
+  const filled = (e) => {
+    if (e.target.closest('form')) dirty.current = true
+  }
   return (
     <>
-      <div className="mask" onClick={onClose} />
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title} style={{ width }}>
+      <div className="mask" onClick={leave} />
+      <div ref={box} tabIndex={-1} className="modal" role="dialog" aria-modal="true" aria-label={title} style={{ width }}>
         <div className="modal-h">
           <Icon name={icon} color="#0a8f80" />
           {title}
           {onClose && (
-            <button className="hbtn" aria-label="关闭窗口" style={{ marginLeft: 'auto', color: '#666' }} onClick={onClose}>
+            <button className="hbtn" aria-label="关闭窗口" style={{ marginLeft: 'auto', color: '#666' }} onClick={leave}>
               <Icon name="X" />
             </button>
           )}
         </div>
-        <div className="modal-b">{children}</div>
+        <div className="modal-b" onInput={filled}>{children}</div>
         {foot && (
           <div className="row" style={{ justifyContent: 'flex-end', gap: 8, padding: '0 20px 16px' }}>
             {foot}
           </div>
         )}
       </div>
+      {asking && (
+        <Modal title="还没保存" icon="TriangleAlert" width={360} onClose={() => setAsking(false)}
+          foot={
+            <>
+              <button className="btn" onClick={onClose}>不要了</button>
+              <button className="btn pri" autoFocus onClick={() => setAsking(false)}>继续填</button>
+            </>
+          }>
+          关掉后，填的内容就没了。
+        </Modal>
+      )}
     </>
   )
+}
+
+/** 有改动没保存时，去别的页面先问。dirty 变回 false 就不问了 */
+export function useLeaveGuard(dirty) {
+  useEffect(() => {
+    if (!dirty) return
+    leaving.guard = true
+    const stop = (e) => e.preventDefault() // 关标签页、刷新时由浏览器问
+    window.addEventListener('beforeunload', stop)
+    return () => {
+      leaving.guard = false
+      window.removeEventListener('beforeunload', stop)
+    }
+  }, [dirty])
 }
 
 export function Switch({ on, onChange }) {
@@ -382,7 +449,7 @@ export function StatusTag({ code, text }) {
 }
 
 /** 没连上，或者服务器正在重启：过会儿自己会好 */
-const willRecover = (e) => e.http === 0 || e.http >= 502
+const willRecover = (e) => e.http === 0 || e.http >= 502 || e.code === LOGIN_EXPIRED
 const RECOVER_MS = 15_000
 
 /** 出错和重试按钮。没连上的，联网后马上自己重试，没恢复就每 15 秒试一次 */

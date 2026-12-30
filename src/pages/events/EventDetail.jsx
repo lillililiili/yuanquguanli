@@ -25,14 +25,27 @@ const CHANGED_BY_OTHERS = [40901, 40902]
 export default function EventDetail({ id, onChanged }) {
   const [e, setEvent] = useState(null)
   const [error, setError] = useState(null)
+  const [newer, setNewer] = useState(null) // 正在填的时候别人改了，先不换页面
+  const typing = useRef(false)
+  const shown = useRef(null)
   const latest = useRef(0)
+  const show = useCallback((d) => {
+    typing.current = false
+    shown.current = d
+    setNewer(null)
+    setEvent(d)
+  }, [])
   const load = useCallback(() => {
     const mine = ++latest.current
     getEvent(id).then(
       (d) => {
         if (mine !== latest.current) return
-        setEvent(d)
         setError(null)
+        if (typing.current && d.version !== shown.current.version) setNewer(d)
+        else {
+          shown.current = d
+          setEvent(d)
+        }
       },
       (err) => mine === latest.current && setError(err),
     )
@@ -51,7 +64,7 @@ export default function EventDetail({ id, onChanged }) {
     try {
       const d = await request()
       latest.current++
-      setEvent(d)
+      show(d)
       onChanged?.()
     } catch (err) {
       if (!CHANGED_BY_OTHERS.includes(err.code)) throw err
@@ -64,7 +77,14 @@ export default function EventDetail({ id, onChanged }) {
   if (error) return <Card title="事件详情"><ErrorBox error={error} onRetry={load} /></Card>
   if (!e) return <Card title="事件详情"><Loading on style={{ minHeight: 200 }} /></Card>
   return (
-    <div className="ev-detail">
+    <div className="ev-detail" onInput={() => { typing.current = true }}>
+      {newer && (
+        <div className="ev-still" role="alert">
+          <Icon name="TriangleAlert" size={16} />
+          <span className="grow">{whoChanged(newer)}，现在是“{newer.statusText}”。您填的还没提交，要用请先复制。</span>
+          <button className="btn" onClick={() => show(newer)}>看最新的</button>
+        </div>
+      )}
       <div className="card ev-head">
         <div className="row" style={{ gap: 12 }}>
           <CategoryIcon code={e.category} size={22} className="ev-head-icon" />
@@ -97,6 +117,12 @@ export default function EventDetail({ id, onChanged }) {
       <Records e={e} />
     </div>
   )
+}
+
+/** 谁做了什么，例：赵敏已归档 */
+function whoChanged(e) {
+  const t = e.timelines.at(-1)
+  return t ? `${t.operatorName || '系统'}刚做了“${t.action}”` : '内容有变化'
 }
 
 /** 去数字孪生看现场：设备读数和同房间的摄像机都在那里 */

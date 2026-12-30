@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { listRoles, permissionOptions, saveRolePermissions } from '../../api/system'
 import { toast } from '../../bus'
-import { Card, ErrorBox, Loading, useSubmit } from '../../components/base'
+import { Card, ErrorBox, Loading, useLeaveGuard, useSubmit } from '../../components/base'
 import Icon from '../../components/Icon'
 import './roles.css'
 
@@ -36,6 +36,7 @@ export default function Roles() {
 
   const role = roles?.find((r) => r.code === current)
   const dirty = !!role && !same(draft, role.permissions)
+  useLeaveGuard(dirty)
   const { busy, error, submit } = useSubmit(async () => {
     const saved = await saveRolePermissions(role.code, draft, role.permissions)
     setRoles(roles.map((r) => (r.code === saved.code ? saved : r)))
