@@ -118,7 +118,7 @@ test('回答断了有提示，能再问；接口断开能重试', async ({ page 
   expect(errors).toEqual([])
 })
 
-test('回答时能停止；登录过期退到登录页', async ({ page }) => {
+test('回答时能停止；登录过期原地重新登录，问答还在', async ({ page }) => {
   model()
   slow = true
   const errors = watch(page, [api(401)])
@@ -138,8 +138,11 @@ test('回答时能停止；登录过期退到登录页', async ({ page }) => {
   await page.context().clearCookies()
   await box.getByLabel('问题').fill('过期了')
   await box.getByLabel('问题').press('Enter')
-  await expect(page.getByText('登录已过期，请重新登录')).toBeVisible()
-  await expect(box).toBeHidden()
+  await expect(page.locator('#login-error')).toHaveText('登录已过期，请重新登录')
+  await login(page, ADMIN.username, ADMIN.password)
+  await expect(page.locator('#login-error')).toBeHidden()
+  await expect(box.getByText('登录过期，刚才没成功，请重试')).toBeVisible()
+  await expect(box.locator('.words').last()).toBeVisible()
   expect(errors).toEqual([])
 })
 

@@ -54,7 +54,7 @@ function People({ type, state, load, filter = () => true, picked, onPick }) {
       {state.people.filter(filter).map((p) => (
         <label key={p.id} className={picked.includes(p.id) ? 'on' : ''}>
           <input type={type} name="person" checked={picked.includes(p.id)} onChange={() => onPick(p.id)} />
-          <b>{p.realName}</b><span className="muted">{p.departmentName}{load && `，手上 ${p.openCount} 单`}</span>
+          <b>{p.realName}</b><span className="muted">{[p.departmentName, load && `手上 ${p.openCount} 单`].filter(Boolean).join('，')}</span>
         </label>
       ))}
     </div>

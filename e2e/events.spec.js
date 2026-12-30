@@ -145,7 +145,7 @@ test('筛选、翻页、刷新不丢，新事件自动出现，断网能重试',
   expect(errors).toEqual([])
 })
 
-test('别人先改了会提示并换成最新的；领导只能看；没权限的打不开', async ({ page, browser }) => {
+test('别人先改了会提示，填的不丢，点了才换成最新的；领导只能看；没权限的打不开', async ({ page, browser }) => {
   const errors = watch(page, [api(409)])
   addEvent('门禁离线', { category: 'ACCESS' })
   await enter(page, 'dispatcher')
@@ -160,6 +160,8 @@ test('别人先改了会提示并换成最新的；领导只能看；没权限�
   sql(`UPDATE events SET version = version + 1, status = 'PENDING_NOTIFY' WHERE title = '门禁离线'`)
   await page.getByRole('button', { name: '保存研判' }).click()
   await expect(page.getByText('别人刚改过，请刷新')).toBeVisible()
+  await expect(page.getByLabel(/^结论/)).toHaveValue('看一下') // 填的还在，点了才换
+  await page.getByRole('button', { name: '看最新的' }).click()
   await expect(page.locator('.ev-head')).toContainText('待通知')
   expect(errors).toEqual([])
 
@@ -190,7 +192,7 @@ test('登记事件：选到设备，连点两下只有一条，刷新还在', as
   await box.getByLabel(/^事件名称/).fill('变压器异响')
   await box.getByLabel(/^类别/).selectOption('设备')
   await box.getByLabel(/^等级/).selectOption('重要')
-  await box.getByLabel(/^楼栋/).selectOption('1号配电房')
+  await box.getByLabel(/^位置/).selectOption('1号配电房')
   await box.getByLabel('楼层').selectOption('1F')
   await box.getByLabel('房间').selectOption('TR 变压器室')
   await box.getByLabel(/^设备/).selectOption('2#干式变压器（P1-TRANSFORMER-002）')

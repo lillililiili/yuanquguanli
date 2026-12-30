@@ -26,7 +26,7 @@ async function enter(page, username, path = '/#/ops/orders') {
 }
 
 async function pickDevice(dialog) {
-  await dialog.getByLabel(/^楼栋/).selectOption({ label: '1号配电房' })
+  await dialog.getByLabel(/^位置/).selectOption({ label: '1号配电房' })
   await dialog.getByLabel(/^楼层/).selectOption({ label: '1F' })
   await dialog.getByLabel(/^设备/).selectOption({ index: 1 })
 }

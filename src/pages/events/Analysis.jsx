@@ -29,7 +29,7 @@ export default function Analysis({ e, act }) {
       {value && (
         <div className="ev-overview">
           <div><span>触发值</span><strong className="num">{value}</strong></div>
-          {e.currentValue != null && <div><span>现在</span><strong className="num ev-current">{reading(e.currentValue, e.unit)}</strong></div>}
+          {e.currentValue != null && <div><span>现在</span><strong className={'num ev-current' + (e.alarmActive ? ' over' : '')}>{reading(e.currentValue, e.unit)}</strong></div>}
           {e.threshold != null && <div><span>阈值</span><strong className="num ev-limit">{reading(e.threshold, e.unit)}</strong></div>}
         </div>
       )}

@@ -24,6 +24,7 @@
   .app:is(.route-mobile, .route-events) .phone-nav { display: flex; gap: 4px; flex: 1; margin-left: 10px; }
   .app:is(.route-mobile, .route-events) .main { padding: 10px; }
 }
-.phone-nav a { padding: 8px 10px; border-radius: 6px; color: #d5ece9; font-size: 15px; white-space: nowrap; }
+.phone-nav a { text-decoration: none; padding: 8px 10px; border-radius: 6px; color: #d5ece9; font-size: 15px; white-space: nowrap; }
 .phone-nav a.on { background: #ffffff26; color: #fff; font-weight: 700; }
-.net-off { position: fixed; left: 50%; top: 70px; z-index: 600; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 8px; background: #b45f16; color: #fff; font-size: 14px; white-space: nowrap; box-shadow: 0 6px 20px #00000033; }
+.net-off { position: fixed; left: 50%; bottom: 20px; z-index: 600; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 8px; background: #b45f16; color: #fff; font-size: 14px; white-space: nowrap; box-shadow: 0 6px 20px #00000033; }
+.route-screen ~ .net-off { display: none; } /* 大屏自己写了数据停在几点 */

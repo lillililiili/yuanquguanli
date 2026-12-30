@@ -23,6 +23,7 @@ export default function EnergyParams() {
   const targets = useLoad(carbonTargets)
   const list = useList(listMeters)
   const [open, setOpen] = useState(null)
+  const keyFor = useRef(newKeeper()).current
   const close = () => setOpen(null)
   const saved = (reload) => () => {
     close()
@@ -76,7 +77,7 @@ export default function EnergyParams() {
       {open?.void && (
         <Confirm title={`作废负荷上限 ${kw(open.void.limitKw)}`} okText="作废" danger onClose={close}
           onOk={async () => {
-            await voidLoadLimit(open.void.id)
+            await voidLoadLimit(open.void.id, keyFor(open.void.id))
             close()
             toast('已作废', 'success')
             limits.reload()

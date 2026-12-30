@@ -23,7 +23,7 @@ describe('统一请求', () => {
     vi.stubGlobal('fetch', async () => reply({ code: 40101, message: '请先登录', traceId: 'z' }, 401))
     const seen = vi.fn()
     const off = ui.on('login-expired', seen)
-    await expect(get('/x')).rejects.toMatchObject({ code: 40101, message: '请先登录', traceId: 'z' })
+    await expect(get('/x')).rejects.toMatchObject({ code: 40101, message: '登录过期，刚才没成功，请重试', traceId: 'z' })
     expect(seen).toHaveBeenCalledOnce()
     off()
   })

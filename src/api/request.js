@@ -44,8 +44,11 @@ function query(params) {
   return s ? '?' + s : ''
 }
 
+/** 重新登录后，这句还留在原来的表单里 */
+const AGAIN = '登录过期，刚才没成功，请重试'
+
 async function send(method, path, { params, body, form, key, signal, limit } = {}) {
-  if (expired && path !== '/auth/login') throw new ApiError('登录已过期，请重新登录', { code: LOGIN_EXPIRED, http: 401 })
+  if (expired && path !== '/auth/login') throw new ApiError(AGAIN, { code: LOGIN_EXPIRED, http: 401 })
   const headers = { Accept: 'application/json' }
   if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken
   if (key) headers['Idempotency-Key'] = key
@@ -77,7 +80,10 @@ async function unwrap(res) {
   }
   if (json.code === 0) return json.data
   const err = new ApiError(json.message || '系统出错，请重试', { ...json, http: res.status })
-  if (err.code === LOGIN_EXPIRED) ui.emit('login-expired')
+  if (err.code === LOGIN_EXPIRED) {
+    err.message = AGAIN
+    ui.emit('login-expired')
+  }
   if (err.code === MUST_CHANGE_PASSWORD) ui.emit('must-change-password')
   throw err
 }

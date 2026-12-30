@@ -133,6 +133,17 @@ test('能源参数：改上限、因子、目标，登记和删除电表，刷�
   await save()
   await expect(box).toBeHidden()
 
+  // 填错的能作废，确认后标出来，不再给按钮
+  await page.getByRole('button', { name: '作废', exact: true }).first().click()
+  await expect(box).toContainText('作废负荷上限 950 kW')
+  await box.getByRole('button', { name: '作废', exact: true }).click()
+  await expect(box).toBeHidden()
+  await expect(page.getByText(/\d\d-\d\d \d\d:\d\d 作废/)).toHaveCount(1)
+  await page.getByRole('button', { name: '改上限' }).click()
+  await box.getByLabel(/^上限/).fill('950')
+  await save()
+  await expect(box).toBeHidden()
+
   await page.getByRole('button', { name: '设目标' }).click()
   await box.getByLabel(/^月份/).fill(month())
   await box.getByLabel(/^目标/).fill('120.5')
