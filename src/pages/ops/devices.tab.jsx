@@ -1,6 +1,6 @@
 // P13 设备台账
 import { useEffect, useState } from 'react'
-import { deviceCategories, deviceStats, exportDevices, keyDevices, listBuildings, listDevices } from '../../api/asset'
+import { deviceCategories, deviceStats, deviceStatsByCategory, exportDevices, keyDevices, listBuildings, listDevices } from '../../api/asset'
 import { listSubsystems } from '../../api/iot'
 import { go, toast } from '../../bus'
 import { dateTime, num, text } from '../../format'
@@ -49,7 +49,7 @@ export default function Devices({ params }) {
 
   const s = top.stats
   const cards = [
-    ['设备总数', s?.total, 'Server', '#22a596,#00796e', s?.onlineRatePct != null && `在线率 ${num(s.onlineRatePct, 1)}%`, {}],
+    ['设备总数', s?.total, 'Server', '#22a596,#00796e', s?.onlineRatePct != null && `在线率 ${num(s.onlineRatePct, 1)}%`, null],
     ['离线', s?.offline, 'WifiOff', '#9fb0ae,#6b7f7c', s?.unknown > 0 && `另有 ${num(s.unknown)} 台未知`, { displayStatus: 'OFFLINE' }],
     ['告警', s?.alarm, 'BellRing', '#f27b7f,#dc3f45', null, { displayStatus: 'ALARM' }],
     ['维修中', s?.repairing, 'Wrench', '#f8bb52,#ee9412', null, { displayStatus: 'REPAIRING' }],
@@ -77,7 +77,7 @@ export default function Devices({ params }) {
     <div className="page dv-page">
       <div className="dv-kpis">
         {cards.map(([label, value, icon, colors, sub, filterTo]) => (
-          <button key={label} className="card kpi" onClick={() => list.setFilter({ displayStatus: '', isKey: '', ...filterTo })}>
+          <button key={label} className="card kpi" onClick={() => (filterTo ? list.setFilter({ displayStatus: '', isKey: '', ...filterTo }) : setDialog('make'))}>
             <span className="ic" style={{ background: `linear-gradient(135deg,${colors})` }}><Icon name={icon} size={26} /></span>
             <span><span className="lb">{label}</span><span className="v num">{num(value)}<small>台</small></span>{sub && <span className="s">{sub}</span>}</span>
           </button>
@@ -113,8 +113,45 @@ export default function Devices({ params }) {
       )}
       {dialog === 'add' && <EditDevice onClose={() => setDialog(null)} onSaved={() => saved('已保存')} />}
       {dialog === 'import' && <ImportDevices onClose={() => setDialog(null)} onSaved={(n) => saved(`已导入 ${n} 台`)} />}
+      {dialog === 'make' && (
+        <Make onClose={() => setDialog(null)} onPick={(next) => {
+          setDialog(null)
+          list.setFilter({ displayStatus: '', isKey: '', buildingId: '', keyword: '', ...next })
+        }} />
+      )}
       {dialog === 'systems' && <Systems onClose={() => setDialog(null)} />}
     </div>
+  )
+}
+
+const PARTS = [
+  ['总数', 'total', {}], ['离线', 'offline', { displayStatus: 'OFFLINE' }], ['告警', 'alarm', { displayStatus: 'ALARM' }],
+  ['维修中', 'repairing', { displayStatus: 'REPAIRING' }], ['未知', 'unknown', { displayStatus: 'UNKNOWN' }], ['重点', 'keyCount', { isKey: 'true' }],
+]
+
+/** 设备总数由哪些设备组成，点数字看是哪几台 */
+function Make({ onClose, onPick }) {
+  const { data, error, reload } = useLoad(deviceStatsByCategory)
+  const cell = (n, next) => (n ? <button className="link-btn num" onClick={() => onPick(next)}>{num(n)}</button> : <span className="muted num">0</span>)
+  return (
+    <DetailModal title="设备总数" icon="Server" onClose={onClose}>
+      {error ? <ErrorBox error={error} onRetry={reload} /> : (
+        <Loading on={!data} style={{ minHeight: 160 }}>
+          <table className="tbl dense">
+            <thead><tr><th>类型</th>{PARTS.map(([name]) => <th key={name}>{name}</th>)}</tr></thead>
+            <tbody>
+              {data?.map((r) => (
+                <tr key={r.category}>
+                  <td><b>{r.categoryText}</b></td>
+                  {PARTS.map(([name, k, next]) => <td key={name}>{cell(r[k], { category: r.category, ...next })}</td>)}
+                </tr>
+              ))}
+              {data && <tr><td><b>合计</b></td>{PARTS.map(([name, k, next]) => <td key={name}>{cell(data.reduce((n, r) => n + r[k], 0), { category: '', ...next })}</td>)}</tr>}
+            </tbody>
+          </table>
+        </Loading>
+      )}
+    </DetailModal>
   )
 }
 

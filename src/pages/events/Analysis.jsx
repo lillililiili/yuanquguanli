@@ -6,7 +6,7 @@ import { analyzeEvent } from '../../api/event'
 import { toast } from '../../bus'
 import { dateTime, num } from '../../format'
 import DetectedPhoto from '../security/DetectedPhoto'
-import { reading } from './parts'
+import { placeOf, reading } from './parts'
 
 const RISKS = [['HIGH', '高'], ['MEDIUM', '中'], ['LOW', '低']]
 
@@ -32,9 +32,23 @@ export default function Analysis({ e, act }) {
           {e.threshold != null && <div><span>阈值</span><strong className="num ev-limit">{reading(e.threshold, e.unit)}</strong></div>}
         </div>
       )}
+      <Impact e={e} />
       <Snapshots items={e.snapshots} />
       {editing ? <AnalysisForm e={e} act={act} onClose={a ? () => setEditing(false) : null} />
         : a ? <Result a={a} /> : <Empty text="没有研判" />}
+    </div>
+  )
+}
+
+/** 出事的地方现在有多少设备 */
+function Impact({ e }) {
+  const i = e.impact
+  if (!i) return null
+  return (
+    <div className="ev-around">
+      <b><Icon name="MapPin" size={16} />影响范围</b>
+      <span>{placeOf(e)}</span>
+      <span>{i.scopeText} <b className="num">{num(i.deviceCount)}</b> 台设备{i.alarmCount > 0 && `，${num(i.alarmCount)} 台告警`}{i.offlineCount > 0 && `，${num(i.offlineCount)} 台离线`}</span>
     </div>
   )
 }

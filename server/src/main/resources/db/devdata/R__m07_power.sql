@@ -1,4 +1,4 @@
--- 开发和测试用的接线图，照旧原型画的。真的接线图等园区给（docs/01 的 Q01），变压器容量留空。
+-- 开发和测试用的接线图，照旧原型画的。真的接线图等园区给（docs/01 的 Q01），变压器容量留空。储能最大功率 500 kW 是开发用的假数。
 -- 每次启动都执行一遍（${flyway:timestamp}），设备或测点后来才有的也能连上。
 INSERT INTO power_nodes (code, name, type, device_id, voltage_level, pos_x, pos_y)
 SELECT v.code, v.name, v.type, d.id, v.level, v.x, v.y FROM (VALUES
@@ -40,6 +40,8 @@ UPDATE power_nodes n SET device_id = d.id FROM devices d
 WHERE n.device_id IS NULL AND n.deleted_at IS NULL AND d.deleted_at IS NULL AND d.point_code = CASE n.code
   WHEN 'AH2' THEN 'P1-HV3' WHEN 'M2' THEN 'P1-HV4'
   ELSE regexp_replace(n.code, '^[QF]([1-7])$', 'P1-FD\1') END;
+
+UPDATE power_nodes SET rated_capacity_kva = 500 WHERE code = 'ES1' AND rated_capacity_kva IS NULL AND deleted_at IS NULL;
 
 INSERT INTO power_links (from_node_id, to_node_id)
 SELECT a.id, b.id FROM (VALUES

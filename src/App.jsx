@@ -59,6 +59,22 @@ function Clock() {
   )
 }
 
+function FullScreen() {
+  const [full, setFull] = useState(!!document.fullscreenElement)
+  useEffect(() => {
+    const fn = () => setFull(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', fn)
+    return () => document.removeEventListener('fullscreenchange', fn)
+  }, [])
+  const name = full ? '退出全屏' : '全屏'
+  return (
+    <button className="hbtn" title={name} aria-label={name}
+      onClick={() => (full ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})}>
+      <Icon name={full ? 'Minimize' : 'Maximize'} size={18} />
+    </button>
+  )
+}
+
 function Header({ page, user, permissions, onPassword, onLogout }) {
   const [menu, setMenu] = useState(false)
   const pick = (fn) => () => {
@@ -81,6 +97,7 @@ function Header({ page, user, permissions, onPassword, onLogout }) {
             <Icon name="Settings" size={18} />
           </button>
         )}
+        {document.fullscreenEnabled && <FullScreen />}
         <div style={{ position: 'relative' }}>
           <button className="avatar" aria-label="用户菜单" onClick={() => setMenu(!menu)}>
             <Icon name="User" size={18} />
@@ -193,7 +210,7 @@ export default function App() {
   return (
     <>
       {s.status === 'loading' && <Empty text="加载中…" icon="Loader" />}
-      {s.status === 'error' && <ErrorBox error={{ message: s.notice }} onRetry={restore} />}
+      {s.status === 'error' && <ErrorBox error={{ message: s.notice, http: 0 }} onRetry={restore} />}
       {s.status === 'out' && <Login />}
       {s.status === 'in' && <Workspace user={s.user} permissions={s.permissions} />}
       <Toasts />

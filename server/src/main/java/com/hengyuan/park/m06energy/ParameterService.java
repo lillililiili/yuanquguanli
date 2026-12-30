@@ -23,6 +23,7 @@ import com.hengyuan.park.m06energy.Tables.Meter;
 import com.hengyuan.park.m06energy.Tables.MeterMapper;
 import com.hengyuan.park.m06energy.Tables.PointRow;
 import com.hengyuan.park.m06energy.Tables.TargetMapper;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
@@ -42,6 +43,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class ParameterService {
   static final String ELECTRICITY = "ELECTRICITY";
+  /** 10 kV 园区到不了 10 万 kW，超过的多半是多打了 0。 */
+  private static final String LIMIT_RANGE = "要在 1 到 99999 kW 之间，最多 3 位小数";
   private static final Map<String, String> SORTABLE = Map.of("meterNo", "meter_no", "createdAt", "created_at");
 
   private final LimitMapper limits;
@@ -61,10 +64,10 @@ class ParameterService {
     this.users = users;
   }
 
-  record LimitView(Long id, BigDecimal limitKw, OffsetDateTime validFrom, String setByName) {}
+  record LimitView(Long id, BigDecimal limitKw, OffsetDateTime validFrom, String setByName, OffsetDateTime voidedAt, String voidedByName) {}
 
-  record LimitRequest(@NotNull(message = "请填负荷上限") @DecimalMin(value = "0", inclusive = false, message = "要大于 0")
-      @Digits(integer = 9, fraction = 3, message = "最多 3 位小数") BigDecimal limitKw, OffsetDateTime validFrom) {}
+  record LimitRequest(@NotNull(message = "请填负荷上限") @DecimalMin(value = "1", message = LIMIT_RANGE)
+      @DecimalMax(value = "99999", message = LIMIT_RANGE) @Digits(integer = 5, fraction = 3, message = LIMIT_RANGE) BigDecimal limitKw, OffsetDateTime validFrom) {}
 
   record FactorView(Long id, String energyType, BigDecimal factor, LocalDate validFrom, String source) {}
 
@@ -98,8 +101,12 @@ class ParameterService {
   }
 
   private LimitView view(LoadLimit l) {
-    var u = l.setBy == null ? null : users.find(l.setBy);
-    return new LimitView(l.id, l.limitKw, l.validFrom, u == null ? null : u.realName());
+    return new LimitView(l.id, l.limitKw, l.validFrom, name(l.setBy), l.voidedAt, name(l.voidedBy));
+  }
+
+  private String name(Long userId) {
+    var u = userId == null ? null : users.find(userId);
+    return u == null ? null : u.realName();
   }
 
   @Transactional
@@ -118,6 +125,24 @@ class ParameterService {
       throw BizException.field(ErrorCode.DUPLICATE, "validFrom", "这个时间已经设过上限");
     }
     LogTarget.set("负荷上限", plain(l.limitKw) + " kW", null);
+    return view(l);
+  }
+
+  /** 填错的作废。从现在起不再用它，改用它之前那条；以前按它算的不变。 */
+  @Transactional
+  LimitView voidLimit(long id) {
+    limits.queue();
+    LoadLimit l = limits.selectById(id);
+    if (l == null) throw BizException.notFound();
+    LogTarget.set("负荷上限", plain(l.limitKw) + " kW", null);
+    if (l.voidedAt != null) throw new BizException(ErrorCode.WRONG_STATUS, "这条已经作废了，请刷新");
+    OffsetDateTime now = OffsetDateTime.now();
+    if (!l.validFrom.isAfter(now) && limits.selectCount(Wrappers.<LoadLimit>query().ne("id", id).isNull("voided_at").le("valid_from", now)) == 0) {
+      throw new BizException(ErrorCode.WRONG_STATUS, "只剩这一条在用，请先设新的上限再作废它");
+    }
+    l.voidedAt = now;
+    l.voidedBy = Auth.user().id();
+    limits.updateById(l);
     return view(l);
   }
 

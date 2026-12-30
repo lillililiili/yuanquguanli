@@ -5,7 +5,7 @@ import { archiveEvent, dispatchEvent, eventPeople, falseAlarm, notifyEvent, revi
 import { newKeeper } from '../../api/request'
 import { toast } from '../../bus'
 import { dateTime } from '../../format'
-import { Photos, minutesOf } from './parts'
+import { Photos, minutesOf, reading } from './parts'
 
 /** 右下角：现在该做什么。按钮按后端给的 allowedActions 显示 */
 export default function ActionPanel({ e, act }) {
@@ -134,10 +134,18 @@ function Archive({ e, act }) {
       <Heading icon="Archive">归档</Heading>
       <Handled e={e} />
       {e.reviewComment && <p className="ev-note"><b>复核意见</b>{e.reviewComment}</p>}
+      <StillOn e={e} />
       {error && <div className="form-error" role="alert">{error.message}</div>}
       <Submit busy={busy} icon="Archive">归档，之后不能再改</Submit>
     </form>
   )
+}
+
+/** 设备还没恢复就归档，先说清楚会怎样 */
+function StillOn({ e }) {
+  if (!e.alarmActive) return null
+  const now = reading(e.currentValue, e.unit)
+  return <p className="ev-still" role="alert"><Icon name="TriangleAlert" size={16} />{now ? `现在 ${now}，还在超限。` : '告警还没恢复。'}归档后会重新报一条。</p>
 }
 
 function Handled({ e }) {
@@ -188,6 +196,7 @@ function FalseAlarm({ e, act, onClose }) {
         <Field label="误报原因" required error={fields.reason}>
           <textarea className="inp" autoFocus rows={3} maxLength={300} value={reason} onChange={(x) => setReason(x.target.value)} />
         </Field>
+        <StillOn e={e} />
         <p className="muted" style={{ margin: '0 0 14px', fontSize: 13 }}>{e.workOrderNo ? `工单 ${e.workOrderNo} 会一起关闭，` : ''}归档后不能再改。</p>
         {error && <div className="form-error" role="alert">{error.message}</div>}
         <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>

@@ -124,9 +124,13 @@ class WorkOrderController {
 
   record Workload(Long id, String realName, String departmentName, int openCount, int doneToday) {}
 
+  /** 今日任务 = 手上没结束的 + 今天完成的。 */
+  record MyCounts(int todayCount, int openCount, int doneToday) {}
+
   record CreateRequest(@NotNull(message = "请选类型") Type type,
       @NotBlank(message = "请填工单名称") @Size(max = 120, message = "名称最多 120 个字") String title,
       @Size(max = 1000, message = "内容最多 1000 个字") String content, Long deviceId,
+      Long buildingId, Long floorId, Long roomId,
       @NotNull(message = "请选负责人") Long assigneeId) {}
 
   record ReassignRequest(@NotNull(message = "请选负责人") Long assigneeId,
@@ -199,6 +203,11 @@ class WorkOrderController {
   ApiResponse<PageResult<OrderView>> mine(@RequestParam(required = false) Status status,
       @RequestParam(required = false) Boolean open, PageQuery page) {
     return ApiResponse.ok(service.mine(status, open, page));
+  }
+
+  @GetMapping("/mine/counts")
+  ApiResponse<MyCounts> myCounts() {
+    return ApiResponse.ok(service.myCounts());
   }
 
   @GetMapping("/{id}")

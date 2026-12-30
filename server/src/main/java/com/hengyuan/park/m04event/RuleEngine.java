@@ -100,6 +100,14 @@ class RuleEngine {
       return;
     }
     if (t.since == null) t.since = r.collectedAt();
+    if (t.raised != null) {
+      // 事件归档了还在超限：从归档时重新计时，够久就再报一条
+      OffsetDateTime archived = alarms.archivedAt(AlarmService.BY_RULE, t.raised);
+      if (archived != null) {
+        t.raised = null;
+        if (archived.isAfter(t.since)) t.since = archived;
+      }
+    }
     if (t.raised == null && Duration.between(t.since, r.collectedAt()).getSeconds() >= rule.durationSeconds) {
       String unit = c.unit() == null ? "" : c.unit();
       String no = prefix + t.since.toEpochSecond();

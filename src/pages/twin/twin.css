@@ -58,6 +58,7 @@ button.tw-event:hover { background: var(--sg-50); }
 .tw-points :is(small, span) { color: var(--t3); font-size: 12px; font-weight: 400; }
 .tw-points em { margin-left: 6px; color: #c56013; font-style: normal; }
 .tw-time { margin: 8px 0 0; font-size: 12px; }
+.tw-export { margin-top: 8px; }
 .tw-controls { flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .tw-controls .inp { width: auto; height: 30px; padding-block: 0; }
 .tw-controls [type='range'] { flex: 1; min-width: 60px; accent-color: #0a8f80; }

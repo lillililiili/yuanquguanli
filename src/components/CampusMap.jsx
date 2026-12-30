@@ -90,7 +90,7 @@ function pointsOf(layer, buildings, { used, power, access }, permissions, onSele
       onClick: onSelect && (() => onSelect(b)),
     }
   })
-  if (layer === 'all') points.push({ ...PLACES.pv, onClick: link('power', 'energy') }, { ...PLACES.parking, onClick: link('access') })
+  if (layer === 'all') points.push({ ...PLACES.pv, onClick: link('power', 'energy') }, { ...PLACES.parking, onClick: link('access') }, { ...PLACES.gate, onClick: link('access') })
   if (layer === 'energy') points.push({ ...PLACES.pv, detail: power && `发电 ${num(power.pvKw, 1)} kW`, onClick: link('power', 'energy') })
   if (layer === 'traffic') {
     points.push(

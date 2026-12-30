@@ -17,6 +17,7 @@ export const adoptStrategy = (id, body, key) => post(`/energy/strategies/${id}/a
 // 能源参数
 export const loadLimits = () => get('/energy/load-limits')
 export const addLoadLimit = (body, key) => post('/energy/load-limits', body, key)
+export const voidLoadLimit = (id) => post(`/energy/load-limits/${id}/void`)
 export const carbonFactors = () => get('/energy/carbon-factors')
 export const addCarbonFactor = (body, key) => post('/energy/carbon-factors', body, key)
 export const carbonTargets = () => get('/energy/carbon-targets')

@@ -55,6 +55,14 @@ final class Codes {
     @Override public String text() { return text; }
   }
 
+  /** 预约里那辆车现在怎样。没填车牌的预约没有这一项。 */
+  enum VehicleStatus implements TextEnum {
+    NOT_IN("未入场"), IN_PARK("在场"), OUT("已出场");
+    private final String text;
+    VehicleStatus(String text) { this.text = text; }
+    @Override public String text() { return text; }
+  }
+
   enum SpaceStatus implements TextEnum {
     FREE("空闲"), OCCUPIED("占用"), RESERVED("已预留");
     private final String text;

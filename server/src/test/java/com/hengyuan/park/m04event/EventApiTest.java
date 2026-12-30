@@ -390,6 +390,36 @@ class EventApiTest extends ApiTestBase {
     assertThat(refresh(e).get("signalCount").asInt()).isEqualTo(2);
   }
 
+  @Test
+  void 归档时还在超限_先提醒_归档后重新报一条() throws Exception {
+    ok(boss().call("POST", "/event-rules", Map.of("name", "变压器油温高", "category", "DEVICE", "level", "IMPORTANT", "durationSeconds", 60,
+        "enabled", true, "condition", Map.of("pointCode", "TEMP", "operator", "GT", "threshold", 85, "unit", "℃", "deviceId", device)),
+        "Idempotency-Key", key()));
+    OffsetDateTime t = OffsetDateTime.now();
+    reading("97", t.minusMinutes(5), false);
+    reading("97", t.minusMinutes(3), false);
+    JsonNode e = refresh(duty.call("GET", "/events", null).data().at("/items/0"));
+    assertThat(e.get("alarmActive").asBoolean()).isTrue();
+    assertThat(e.get("unit").asString()).isEqualTo("℃");
+    assertThat(e.at("/impact/scopeText").asString()).isIn("同一房间", "同一楼层", "整栋楼");
+    assertThat(e.at("/impact/deviceCount").asInt()).isPositive();
+    ok(act(duty, e, "false-alarm", Map.of("reason", "试验")));
+    reading("97", t.minusSeconds(1), false); // 归档前的读数不算
+    reading("97", t.plusSeconds(30), false); // 归档后还没够 60 秒
+    assertThat(count("events")).isEqualTo(1);
+    reading("97", t.plusSeconds(90), false);
+    reading("97", t.plusSeconds(100), false);
+    assertThat(count("events")).isEqualTo(2);
+    JsonNode again = refresh(duty.call("GET", "/events?scope=OPEN", null).data().at("/items/0"));
+    assertThat(again.get("triggerValue").asInt()).isEqualTo(97);
+    assertThat(again.get("signalCount").asInt()).isEqualTo(1);
+    reading("80", t.plusSeconds(110), false);
+    assertThat(refresh(again).get("alarmActive").asBoolean()).isFalse();
+    ok(act(duty, refresh(again), "false-alarm", Map.of("reason", "试验")));
+    reading("80", t.plusSeconds(300), false);
+    assertThat(count("events")).isEqualTo(2); // 恢复了就不再报
+  }
+
   // ———— 列表、统计、推送 ————
 
   @Test

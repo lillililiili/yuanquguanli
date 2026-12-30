@@ -20,4 +20,7 @@ public interface AlarmReporter {
 
   /** 告警恢复了。事件不会因此自动归档。 */
   void recovered(String source, String signalNo, OffsetDateTime recoveredAt);
+
+  /** 告警还没恢复，事件却已经归档了，返回归档时间；别的情况返回 null。报的人要用新编号重新报一条，不然没人知道还在告警。 */
+  OffsetDateTime archivedAt(String source, String signalNo);
 }

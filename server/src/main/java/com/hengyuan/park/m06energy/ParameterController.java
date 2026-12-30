@@ -37,6 +37,13 @@ class ParameterController {
     return ApiResponse.ok(service.addLimit(q));
   }
 
+  @Idempotent
+  @LogAction(module = "M06", value = "作废负荷上限")
+  @PostMapping("/load-limits/{id}/void")
+  ApiResponse<LimitView> voidLimit(@PathVariable long id) {
+    return ApiResponse.ok(service.voidLimit(id));
+  }
+
   @GetMapping("/carbon-factors")
   ApiResponse<List<FactorView>> factors() {
     return ApiResponse.ok(service.factors());

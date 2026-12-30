@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import './energy.css'
 import {
-  addCarbonFactor, addLoadLimit, carbonFactors, carbonTargets, deleteMeter, listMeters, loadLimits, meterPoints, saveMeter, setCarbonTarget,
+  addCarbonFactor, addLoadLimit, carbonFactors, carbonTargets, deleteMeter, listMeters, loadLimits, meterPoints, saveMeter, setCarbonTarget, voidLoadLimit,
 } from '../../api/energy'
 import { get, newKeeper } from '../../api/request'
 import { toast } from '../../bus'
@@ -12,6 +12,7 @@ import { useLoad } from '../power/useLoad'
 export const meta = { page: 'system', tab: 'energy', name: '能源参数', order: 70, need: 'system:manage' }
 
 const today = () => dateTime(new Date()).slice(0, 10)
+const kw = (v) => num(v, Number(v) % 1 ? 1 : 0) + ' kW'
 const plain = (v) => num(v, 5).replace(/\.?0+$/, '')
 const SCOPES = [['PARK', '园区总表'], ['BUILDING', '楼栋'], ['FLOOR', '楼层'], ['CATEGORY', '分项']]
 const CATEGORIES = [['HVAC', '空调'], ['LIGHTING', '照明'], ['POWER', '动力'], ['OTHER', '其他']]
@@ -48,7 +49,8 @@ export default function EnergyParams() {
     <div className="page ep-page">
       <div className="ep-top">
         <History title="负荷上限" load={limits} action="改上限" onAdd={() => setOpen({ limit: true })}
-          row={(r) => [r.id, dateTime(r.validFrom).slice(0, 16) + ' 起', num(r.limitKw, r.limitKw % 1 ? 1 : 0) + ' kW']} />
+          row={(r) => [r.id, dateTime(r.validFrom).slice(0, 16) + ' 起', kw(r.limitKw), r.voidedAt && `${r.voidedByName || ''} ${dateTime(r.voidedAt).slice(5, 16)} 作废`]}
+          off={(r) => r.voidedAt} onVoid={(r) => setOpen({ void: r })} />
         <History title="碳排放因子" load={factors} action="改因子" onAdd={() => setOpen({ factor: true })}
           row={(r) => [r.id, r.validFrom + ' 起', plain(r.factor) + ' kg/kWh', r.source]} />
         <History title="每月碳排放目标" load={targets} action="设目标" onAdd={() => setOpen({ target: true })}
@@ -64,13 +66,24 @@ export default function EnergyParams() {
         </FilterBar>
         <DataTable list={list} columns={columns} empty={list.query.keyword || list.query.scope ? '没有找到' : '还没有电表'} />
       </Card>
-      {open?.limit && <Edit title="改负荷上限" save={addLoadLimit} onClose={close} onSaved={saved(limits.reload)} hint="已经在报的超限不受影响。"
+      {open?.limit && <Edit title="改负荷上限" save={addLoadLimit} onClose={close} onSaved={saved(limits.reload)} hint="1 到 99,999 kW。已经在报的超限不受影响。"
         fields={[['limitKw', '上限（kW）', { type: 'number', step: 'any' }], ['validFrom', '什么时候开始用（不填就是现在）', { type: 'datetime-local', optional: true }]]} />}
       {open?.factor && <Edit title="改碳排放因子" save={addCarbonFactor} onClose={close} onSaved={saved(factors.reload)} hint="生效前的碳排放不重算。"
         fields={[['factor', '因子（kg/kWh）', { type: 'number', step: 'any' }], ['validFrom', '生效日期', { type: 'date', min: today() }], ['source', '来源', { maxLength: 120 }]]} />}
       {open?.target && <Edit title="设每月碳排放目标" save={setCarbonTarget} onClose={close} onSaved={saved(targets.reload)}
         fields={[['period', '月份', { type: 'month' }], ['targetT', '目标（t）', { type: 'number', step: 'any' }]]} />}
       {open?.meter && <EditMeter row={open.meter} onClose={close} onSaved={saved(list.reload)} />}
+      {open?.void && (
+        <Confirm title={`作废负荷上限 ${kw(open.void.limitKw)}`} okText="作废" danger onClose={close}
+          onOk={async () => {
+            await voidLoadLimit(open.void.id)
+            close()
+            toast('已作废', 'success')
+            limits.reload()
+          }}>
+          作废后用它前面的一条。以前报过的超限记录不变。
+        </Confirm>
+      )}
       {open?.remove && (
         <Confirm title={`删除“${open.remove.name}”`} okText="删除" danger onClose={close}
           onOk={async () => {
@@ -87,7 +100,7 @@ export default function EnergyParams() {
 }
 
 /** 从新到旧的一列值 */
-function History({ title, load: { data, error, reload }, action, onAdd, row }) {
+function History({ title, load: { data, error, reload }, action, onAdd, row, off, onVoid }) {
   return (
     <Card title={title} right={<button className="btn" onClick={onAdd}>{action}</button>} bodyStyle={{ overflow: 'auto' }}>
       {error ? <ErrorBox error={error} onRetry={reload} /> : (
@@ -95,7 +108,12 @@ function History({ title, load: { data, error, reload }, action, onAdd, row }) {
           {data?.length === 0 && <Empty text="还没设" />}
           {data?.map((r) => {
             const [id, when, value, note] = row(r)
-            return <div key={id} className="ep-row"><span>{when}{note && <em>{note}</em>}</span><b className="num">{value}</b></div>
+            return (
+              <div key={id} className={'ep-row' + (off?.(r) ? ' off' : '')}>
+                <span>{when}{note && <em>{note}</em>}</span><b className="num">{value}</b>
+                {onVoid && !off(r) && <button className="link-btn danger" onClick={() => onVoid(r)}>作废</button>}
+              </div>
+            )
           })}
         </Loading>
       )}

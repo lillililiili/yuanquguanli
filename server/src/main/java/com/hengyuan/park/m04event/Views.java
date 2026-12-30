@@ -93,9 +93,15 @@ final class Views {
     public final List<FileView> files;
     public final List<SnapshotView> snapshots;
     public final List<Action> allowedActions;
+    /** 现在还在告警。归档后会重新报一条，页面要先说清楚。 */
+    public final boolean alarmActive;
+    public final BigDecimal currentValue;
+    /** 同一房间（没划房间就看楼层、楼栋）的设备。没有位置为 null。 */
+    public final Impact impact;
 
     EventDetail(Event e, EventOrders.Brief order, AnalysisView analysis, List<TimelineView> timelines,
-        List<LinkageView> linkages, List<FileView> files, List<SnapshotView> snapshots, List<Action> allowedActions) {
+        List<LinkageView> linkages, List<FileView> files, List<SnapshotView> snapshots, List<Action> allowedActions,
+        Tables.SignalMapper.Active active, Impact impact) {
       super(e);
       buildingId = e.buildingId;
       floorId = e.floorId;
@@ -115,8 +121,14 @@ final class Views {
       this.files = files;
       this.snapshots = snapshots;
       this.allowedActions = allowedActions;
+      alarmActive = active != null;
+      currentValue = active == null ? null : plain(active.value());
+      this.impact = impact;
     }
   }
+
+  /** scopeText：同一房间、同一楼层、整栋楼。 */
+  record Impact(String scopeText, int deviceCount, int alarmCount, int offlineCount) {}
 
   record Cause(@NotBlank(message = "请填原因") @Size(max = 200, message = "原因最多 200 个字") String text,
       @DecimalMin(value = "0", message = "占比在 0 到 100 之间") @DecimalMax(value = "100", message = "占比在 0 到 100 之间") BigDecimal weightPct) {}

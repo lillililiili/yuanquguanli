@@ -381,7 +381,26 @@ export function StatusTag({ code, text }) {
   return text ? <span className={'tag ' + (TONE[code] || 'gray')}>{text}</span> : '—'
 }
 
+/** 没连上，或者服务器正在重启：过会儿自己会好 */
+const willRecover = (e) => e.http === 0 || e.http >= 502
+const RECOVER_MS = 15_000
+
+/** 出错和重试按钮。没连上的，联网后马上自己重试，没恢复就每 15 秒试一次 */
 export function ErrorBox({ error, onRetry }) {
+  const retry = useRef(onRetry)
+  retry.current = onRetry
+  useEffect(() => {
+    if (!retry.current || !willRecover(error)) return
+    const again = () => document.hidden || retry.current()
+    const timer = setInterval(again, RECOVER_MS)
+    window.addEventListener('online', again)
+    document.addEventListener('visibilitychange', again)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('online', again)
+      document.removeEventListener('visibilitychange', again)
+    }
+  }, [error])
   return (
     <div className="empty" role="alert">
       <Icon name="CircleAlert" size={30} />
@@ -448,11 +467,13 @@ export function usePolling(action, ms) {
     }
     const onVisible = () => (document.hidden ? clearTimeout(timer) : tick())
     document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', tick) // 网络恢复马上取，不等下一次
     tick()
     return () => {
       gone = true
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', tick)
     }
   }, [ms])
 }

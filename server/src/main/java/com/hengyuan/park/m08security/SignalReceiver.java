@@ -120,6 +120,12 @@ class SignalReceiver {
     }
   }
 
+  /** 事件归档了防区还在报警，要重新报一条。 */
+  private boolean archivedBefore(String signalNo, OffsetDateTime at) {
+    OffsetDateTime archived = alarms.archivedAt("PERIMETER", signalNo);
+    return archived != null && at.isAfter(archived);
+  }
+
   private void perimeter(Reading r) {
     boolean on = r.value().signum() > 0;
     if (ARMED_POINT.equals(r.pointCode())) {
@@ -127,7 +133,8 @@ class SignalReceiver {
       return;
     }
     for (ZoneAlarm z : mapper.lockZones(r.deviceId())) {
-      if (on && z.alarmSignalNo() == null && z.armed() && !late(r.collectedAt())) {
+      if (on && z.armed() && !late(r.collectedAt())
+          && (z.alarmSignalNo() == null || archivedBefore(z.alarmSignalNo(), r.collectedAt()))) {
         String no = "Z" + z.id() + "-" + r.collectedAt().toInstant().toEpochMilli();
         mapper.setZoneAlarm(z.id(), no, r.collectedAt());
         alarms.report(new Signal("PERIMETER", no, "SECURITY", "URGENT", z.name() + "报警", z.code() + " 防区报警", r.deviceId(),

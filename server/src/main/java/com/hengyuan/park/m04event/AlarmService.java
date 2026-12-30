@@ -64,6 +64,11 @@ class AlarmService implements AlarmReporter {
   }
 
   @Override
+  public OffsetDateTime archivedAt(String source, String signalNo) {
+    return signals.archivedAt(source, signalNo);
+  }
+
+  @Override
   @Transactional
   public void recovered(String source, String signalNo, OffsetDateTime recoveredAt) {
     if (signals.recover(source, signalNo, recoveredAt) == 0) return;

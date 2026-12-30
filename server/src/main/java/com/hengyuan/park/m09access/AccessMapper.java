@@ -321,7 +321,7 @@ interface AccessMapper {
   record BookingRow(Long id, String bookingNo, String visitorName, String visitorPhone, String company, Long hostUserId,
       String hostName, String reason, String plateNo, OffsetDateTime visitStart, OffsetDateTime visitEnd,
       BookingStatus status, String rejectReason, PermitStatus permitStatus, ParkingStatus parkingStatus, Long spaceId,
-      String spaceNo, OffsetDateTime arrivedAt, OffsetDateTime leftAt, Boolean vehicleInPark) {}
+      String spaceNo, OffsetDateTime arrivedAt, OffsetDateTime leftAt, Boolean vehicleInPark, Boolean vehicleCame) {}
 
   record StatusCount(BookingStatus status, Integer total) {}
 
@@ -331,6 +331,7 @@ interface AccessMapper {
         b.plate_no, b.visit_start, b.visit_end, b.status, b.reject_reason, coalesce(p.status, 'NOT_ISSUED') AS permit_status,
         b.parking_status, b.parking_space_id, s.space_no, b.arrived_at, b.left_at,
         EXISTS (SELECT 1 FROM parking_sessions c WHERE c.booking_id = b.id AND c.left_at IS NULL) AS vehicle_in_park,
+        EXISTS (SELECT 1 FROM parking_sessions c WHERE c.booking_id = b.id) AS vehicle_came,
         (CASE b.status WHEN 'PENDING' THEN 0 WHEN 'APPROVED' THEN 1 WHEN 'ARRIVED' THEN 2 ELSE 3 END) * 1e11
           + extract(epoch FROM b.visit_start) AS todo
       FROM visitor_bookings b LEFT JOIN visitor_permits p ON p.booking_id = b.id

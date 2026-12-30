@@ -89,6 +89,20 @@ interface IotMapper {
   @Update("UPDATE gateways SET online = false, updated_at = now() WHERE online AND last_seen_at < now() - interval '3 minutes'")
   int closeSilentGateways();
 
+  /** signalNo 是正在报的掉线告警，没报是 null。 */
+  record GatewayAlarm(Long id, String code, String name, boolean isOver, OffsetDateTime lastSeenAt, String signalNo, int deviceCount) {}
+
+  /** 该报掉线或该报恢复的网关。从没连上过的不报。 */
+  @Select("""
+      SELECT g.id, g.code, g.name, (g.online OR g.deleted_at IS NOT NULL) AS is_over, g.last_seen_at, g.offline_signal_no AS signal_no,
+        (SELECT count(DISTINCT p.device_id)::int FROM v_device_point p WHERE p.gateway_id = g.id) AS device_count
+      FROM gateways g WHERE CASE WHEN g.online OR g.deleted_at IS NOT NULL THEN g.offline_signal_no IS NOT NULL
+        ELSE g.last_seen_at IS NOT NULL END ORDER BY g.id FOR UPDATE""")
+  List<GatewayAlarm> gatewayAlarms();
+
+  @Update("UPDATE gateways SET offline_signal_no = #{no,jdbcType=VARCHAR}, updated_at = now() WHERE id = #{id}")
+  int setGatewayAlarm(@Param("id") long id, @Param("no") String no);
+
   /**
    * 网关不在线的设备改成未知；网关在线、设备自己 3 个采集周期（至少 3 分钟）没数据的改成离线。
    * 网关刚恢复时先等一等，不马上判离线。
@@ -177,6 +191,20 @@ interface IotMapper {
   State state(@Param("deviceId") long deviceId);
 
   record PointInfo(Long id, String unit, Integer sampleSeconds) {}
+
+  record HourRow(String name, OffsetDateTime time, BigDecimal avg, BigDecimal min, BigDecimal max, String unit, Quality quality) {}
+
+  /** 一台设备各测点最近 24 小时，每小时一行，没数的小时值是空的。开关、模式这类状态不求平均，不导。 */
+  @Select("""
+      SELECT p.name, t.time, h.avg_value AS avg, h.min_value AS min, h.max_value AS max, p.unit,
+        CASE WHEN h.avg_value IS NULL THEN 'MISSING' WHEN h.good_count = 0 THEN 'FILLED' ELSE 'GOOD' END AS quality
+      FROM v_device_point p
+        CROSS JOIN generate_series(date_trunc('hour', now()) - interval '24 hours', now(), interval '1 hour') AS t(time)
+        LEFT JOIN point_hourly h ON h.point_id = p.point_id AND h.hour_start = t.time
+      WHERE p.device_id = #{deviceId}
+        AND p.code NOT IN ('switch','door_open','video_online','ALARM','ARMED','mode','fan_speed')
+      ORDER BY p.point_id, t.time""")
+  List<HourRow> dayHours(@Param("deviceId") long deviceId);
 
   @Select("SELECT point_id AS id, unit, sample_seconds FROM v_device_point WHERE point_id = #{id}")
   PointInfo point(@Param("id") long id);

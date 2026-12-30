@@ -30,3 +30,7 @@
 .en-line { display: grid; align-items: center; gap: 8px; grid-template-columns: 3em 1fr 3.4em 5em; font-size: 12.5px; }
 .en-line > .num { text-align: right; }
 @media (max-width: 1450px) { .en-main { grid-template-columns: minmax(0, 1fr) 380px; } }
+.en-parts td:last-child, .en-parts th:last-child { text-align: right; }
+.en-parts td:nth-child(2):not(:last-child) { width: 45%; }
+.en-sum td { font-weight: 700; }
+.en-how { margin: 0 0 12px; padding: 10px 14px; border-radius: 8px; background: #f3f9f8; color: #345463; }

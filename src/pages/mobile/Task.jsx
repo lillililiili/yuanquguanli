@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Icon from '../../components/Icon'
-import { Card, ErrorBox, Loading, StatusTag } from '../../components/base'
+import { Card, Empty, ErrorBox, Loading, StatusTag } from '../../components/base'
 import { getEvent } from '../../api/event'
 import { getOrder } from '../../api/work'
 import { go, toast } from '../../bus'
@@ -15,17 +15,19 @@ const MAX_PHOTOS = 9
 const NAMES = { accept: '接单', arrive: '到场', submit: '处置结果' }
 
 /** 一张工单和现场要做的事。order 是手上已有的内容，先显示它再取新的 */
-export default function Task({ id, order, onLoaded, onDropped, outbox }) {
+export default function Task({ id, turn, order, onLoaded, onDropped, outbox }) {
   const { permissions } = useSession()
   const [error, setError] = useState(null)
   const [advice, setAdvice] = useState([])
   const load = useCallback(() => {
-    setError(null)
-    return getOrder(id).then(onLoaded, setError)
+    return getOrder(id).then((o) => {
+      setError(null)
+      onLoaded(o)
+    }, setError)
   }, [id, onLoaded])
   useEffect(() => {
     load()
-  }, [load])
+  }, [load, turn])
   const eventId = order?.eventId
   useEffect(() => {
     if (!eventId || !can(permissions, 'event:view')) return
@@ -36,7 +38,22 @@ export default function Task({ id, order, onLoaded, onDropped, outbox }) {
 
   const back = <button className="btn mo-back" onClick={() => go('#/mobile')}><Icon name="ChevronLeft" />全部工单</button>
   if (!order || error?.http === 404) { // 404：改派给别人了，或者本来就不是自己的
-    return <>{back}<Card>{error ? <ErrorBox error={error} onRetry={load} /> : <Loading on style={{ minHeight: 160 }} />}</Card></>
+    const left = outbox.items.filter((x) => x.orderId === id)
+    return (
+      <>
+        {back}
+        <Card>
+          {error?.http === 404 ? <Empty icon="UserX" text="这张工单不归你处理了，可能已改派给别人" />
+            : error ? <ErrorBox error={error} onRetry={load} /> : <Loading on style={{ minHeight: 160 }} />}
+          {error?.http === 404 && left.map((x) => (
+            <div key={x.id} className="mo-failed">
+              {NAMES[x.action]}没传上去{x.result && `：${x.result}`}
+              <button className="link-btn danger" onClick={() => outbox.drop(x).then(onDropped)}>不传了</button>
+            </div>
+          ))}
+        </Card>
+      </>
+    )
   }
   const o = withPending(order, outbox.items)
   const pending = outbox.items.filter((x) => x.orderId === id)

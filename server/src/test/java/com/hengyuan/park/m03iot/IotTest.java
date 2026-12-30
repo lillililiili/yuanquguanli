@@ -25,6 +25,7 @@ import com.hivemq.client.mqtt.datatypes.MqttQos;
 import com.hivemq.client.mqtt.mqtt5.Mqtt5AsyncClient;
 import com.hivemq.client.mqtt.mqtt5.Mqtt5Client;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -42,6 +43,8 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import javax.imageio.ImageIO;
+import org.dhatim.fastexcel.reader.ReadableWorkbook;
+import org.dhatim.fastexcel.reader.Row;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -113,6 +116,7 @@ class IotTest extends ApiTestBase {
   @Autowired Heard heard;
   @Autowired MqttLink link;
   @Autowired DeviceStates states;
+  @Autowired GatewayAlarms gatewayAlarms;
   @Autowired CommandService commands;
   @Autowired DeviceControl control;
   @Autowired IotMapper mapper;
@@ -166,6 +170,10 @@ class IotTest extends ApiTestBase {
     db.update("DELETE FROM device_points WHERE device_id IN (SELECT id FROM devices WHERE asset_no LIKE 'IT-%')");
     db.update("DELETE FROM devices WHERE asset_no LIKE 'IT-%'");
     db.update("DELETE FROM gateways");
+    String mine = " WHERE event_id IN (SELECT id FROM events WHERE dedup_key LIKE 'GATEWAY:%')";
+    for (String t : List.of("event_linkages", "event_timelines", "alarm_signals")) db.update("DELETE FROM " + t + mine);
+    db.update("DELETE FROM notifications WHERE biz_type = 'event' AND biz_id IN (SELECT id FROM events WHERE dedup_key LIKE 'GATEWAY:%')");
+    db.update("DELETE FROM events WHERE dedup_key LIKE 'GATEWAY:%'");
   }
 
   long device(String no, String category, String subsystem, boolean controllable) {
@@ -309,6 +317,15 @@ class IotTest extends ApiTestBase {
     assertThat(c.call("GET", "/points/" + temp + "/history?interval=hour&" + range, null).data().at("/items/0/max").decimalValue())
         .isEqualByComparingTo("90");
 
+    try (ReadableWorkbook book = new ReadableWorkbook(new ByteArrayInputStream(c.raw("GET", "/devices/" + ac + "/readings/export", null).body()))) {
+      List<Row> rows = book.getFirstSheet().read();
+      assertThat(rows.stream().skip(1).map(r -> r.getCellText(1)).distinct()).hasSize(25); // 24 小时加正在走的这一小时
+      assertThat(rows).anySatisfy(r -> assertThat(r.getCellText(4)).isEqualTo("90.0000")).anySatisfy(r -> {
+        assertThat(r.getCellText(6)).isEqualTo("缺测");
+        assertThat(r.getOptionalCell(2).map(x -> x.getValue()).orElse(null)).isNull();
+      });
+    }
+
     JsonNode m = c.call("GET", "/points/" + temp + "/history?interval=minute&" + range, null).data();
     assertThat(m.get("items").size()).isEqualTo(180);
     assertThat(m.at("/items/59/avg").decimalValue()).isEqualByComparingTo("15.9");
@@ -318,6 +335,30 @@ class IotTest extends ApiTestBase {
   }
 
   // ———— 在线状态 ————
+
+  @Test
+  void 网关掉线生成一个事件_归档了还没连上再报_连上就恢复() throws Exception {
+    readings(item("AC1.temp", 200, now()));
+    nextReadings();
+    gatewayAlarms.check();
+    assertThat(db.queryForObject("SELECT count(*) FROM alarm_signals WHERE source = 'GATEWAY'", Integer.class)).isZero();
+    db.update("UPDATE gateways SET last_seen_at = now() - interval '4 minutes'");
+    states.refresh();
+    gatewayAlarms.check();
+    gatewayAlarms.check();
+    Map<String, Object> e = db.queryForMap("SELECT id, title, category, level FROM events WHERE dedup_key LIKE 'GATEWAY:%'");
+    assertThat(e).containsEntry("title", "网关掉线：测试网关（GW-T1）").containsEntry("category", "DEVICE");
+    assertThat(db.queryForObject("SELECT content FROM event_timelines WHERE event_id = ?", String.class, e.get("id"))).contains("3 台设备");
+    db.update("UPDATE events SET status = 'ARCHIVED', close_type = 'HANDLED', archived_at = now() WHERE id = ?", e.get("id"));
+    gatewayAlarms.check();
+    gatewayAlarms.check();
+    assertThat(db.queryForObject("SELECT count(*) FROM events WHERE dedup_key LIKE 'GATEWAY:%'", Integer.class)).isEqualTo(2);
+    readings(item("AC1.temp", 200, now()));
+    nextReadings();
+    gatewayAlarms.check();
+    assertThat(db.queryForObject("SELECT count(*) FROM event_timelines WHERE action = '告警恢复'", Integer.class)).isEqualTo(1);
+    assertThat(db.queryForObject("SELECT offline_signal_no IS NULL FROM gateways", Boolean.class)).isTrue();
+  }
 
   @Test
   void 设备没声音是离线_网关断了是未知_告警和维修优先() throws Exception {

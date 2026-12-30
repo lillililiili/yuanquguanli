@@ -45,10 +45,13 @@ class OrderBook implements EventOrders {
 
   /** 记下设备和它现在的位置，以后设备搬走也不变。 */
   void at(Order o, DeviceBrief d) {
-    Place p = d.place();
     o.deviceId = d.id();
     o.deviceNameSnapshot = d.name();
     o.assetNoSnapshot = d.assetNo();
+    at(o, d.place());
+  }
+
+  void at(Order o, Place p) {
     o.buildingId = p.buildingId();
     String where = Stream.of(p.buildingName(), p.floorName(), p.roomName()).filter(Objects::nonNull).collect(Collectors.joining(" "));
     o.locationSnapshot = where.isEmpty() ? null : where;
@@ -77,8 +80,11 @@ class OrderBook implements EventOrders {
         o.orderNo + (o.locationSnapshot == null ? "" : "，" + o.locationSnapshot) + "，请接单处理。");
   }
 
-  void tellReassigned(Order o) {
+  /** 原负责人也要知道，免得白跑一趟。 */
+  void tellReassigned(Order o, long before, String reason) {
     tellAssignee(o, "改派给你：" + o.title + stamp());
+    notifier.send("work_order", o.id, List.of(before), "已改派，不用处理了：" + o.title + stamp(),
+        o.orderNo + " 改由" + o.assigneeNameSnapshot + "处理。" + reason);
   }
 
   /** 改派、退回可能不止一次，标题带上时间才不会被当成重复通知。 */
@@ -121,6 +127,7 @@ class OrderBook implements EventOrders {
     o.closedAt = OffsetDateTime.now();
     save(o);
     log(o, "关闭", reason, o.closedAt, null);
+    notifier.send("work_order", o.id, List.of(o.assigneeId), "已关闭，不用处理了：" + o.title, o.orderNo + " 已关闭。原因：" + reason);
     if (processing && o.deviceId != null) devices.changeOpenRepairs(o.deviceId, -1);
   }
 

@@ -140,7 +140,15 @@ class EventService implements EventFlow, EventDirectory {
         timelines.of(e.id).stream().map(TimelineView::of).toList(),
         linkages.of(e.id).stream().map(LinkageView::of).toList(),
         order == null ? List.of() : files.of("work_order", order.id()),
-        signals.snapshots(e.id).stream().map(this::view).toList(), allowed(e, Auth.user()));
+        signals.snapshots(e.id).stream().map(this::view).toList(), allowed(e, Auth.user()),
+        e.status == Status.ARCHIVED ? null : signals.stillActive(e.id), impact(e));
+  }
+
+  private Impact impact(Event e) {
+    if (e.buildingId == null) return null;
+    String scope = e.roomId != null ? "同一房间" : e.floorId != null ? "同一楼层" : "整栋楼";
+    SignalMapper.Around n = signals.around(e.buildingId, e.floorId, e.roomId);
+    return new Impact(scope, n.total(), n.alarm(), n.offline());
   }
 
   private SnapshotView view(SnapshotRow s) {
@@ -241,7 +249,7 @@ class EventService implements EventFlow, EventDirectory {
     // 值班调度都要知道，再加上系统设置里这个等级要通知的人
     List<Long> receivers = Stream.concat(users.withPermission(Permission.EVENT_DISPATCH).stream().map(UserBrief::id),
         settings.notifyReceivers(e.level.name()).stream()).filter(id -> me == null || me.id() != id).toList();
-    notifier.send("event", e.id, receivers, "新事件：" + e.title, where(e) + "，等级" + e.level.text() + "，待研判。");
+    notifier.send("event", e.id, receivers, "新事件：" + e.title, where(e) + "等级" + e.level.text() + "，待研判。");
     publish("created", e);
     return e;
   }
@@ -330,7 +338,7 @@ class EventService implements EventFlow, EventDirectory {
     users.withPermission(Permission.EVENT_VIEW).forEach(u -> names.put(u.id(), u.realName()));
     if (!names.keySet().containsAll(ids)) throw BizException.field("receiverIds", "有人已停用或没有事件权限，请重新选");
     Analysis a = analyses.latest(id);
-    notifier.send("event", id, ids, "预警：" + e.title, where(e) + "，等级" + e.level.text() + "。" + (a == null ? "" : a.summary));
+    notifier.send("event", id, ids, "预警：" + e.title, where(e) + "等级" + e.level.text() + "。" + (a == null ? "" : a.summary));
     move(e, Status.PENDING_DISPATCH, "通知", "站内通知 " + String.join("、", ids.stream().map(names::get).toList()),
         OffsetDateTime.now());
     return detail(e);
@@ -491,10 +499,11 @@ class EventService implements EventFlow, EventDirectory {
     push.publish("event", type, String.valueOf(e.id), new EventView(e), u -> u.canSeeOwnedBy(owner));
   }
 
+  /** 放在通知开头，例：1号配电房 1F，温度传感器， */
   private static String where(Event e) {
     String p = e.place();
     String d = e.deviceNameSnapshot;
-    if (p.isEmpty()) return d == null ? "位置未知" : d;
-    return d == null ? p : p + "，" + d;
+    if (p.isEmpty()) return d == null ? "" : d + "，";
+    return d == null ? p + "，" : p + "，" + d + "，";
   }
 }

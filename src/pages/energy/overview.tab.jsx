@@ -9,6 +9,7 @@ import Chart from '../../components/Chart'
 import KpiCard from '../power/KpiCard'
 import { today } from '../power/StoragePlans'
 import { useLoad } from '../power/useLoad'
+import Parts from './Parts'
 import Strategy from './Strategy'
 import { CATEGORY_COLOR, carbonOption, clock, flowOption, hourlyOption, loadOption, peakAhead } from './charts'
 
@@ -19,6 +20,7 @@ const MINUTE = 60_000
 export default function Energy() {
   const { permissions } = useSession()
   const [asking, setAsking] = useState(null)
+  const [parts, setParts] = useState(null) // load / use / carbon
   const live = useLoad(powerSummary)
   const sum = useLoad(() => energySummary())
   const curve = useLoad(() => energyLoadCurve().then((data) => ({ ...data, date: today() })))
@@ -37,13 +39,14 @@ export default function Energy() {
     <div className="page en-page">
       <div className="kpis en-kpis">
         <KpiCard icon="Activity" grad="linear-gradient(135deg,#6aa8ff,#3c6fe8)" label="实时负荷" value={num(live.data?.loadKw, 1)} unit="kW"
-          sub={live.error ? live.error.message : live.data?.dataAt && '更新于 ' + clock(live.data.dataAt)} />
+          sub={live.error ? live.error.message : live.data?.dataAt && '更新于 ' + clock(live.data.dataAt)} onClick={() => setParts('load')} />
         <KpiCard icon="Zap" grad="linear-gradient(135deg,#3fd3a0,#0a9f7c)" label="今日用电量" value={num(s?.energyKwh, 1)} unit="kWh"
           sub={sum.error ? sum.error.message : s?.changePct != null ? <Change value={s.changePct} />
-            : s?.energyKwh != null && s.quality === 'MISSING' && '有一段没测到'} />
+            : s?.energyKwh != null && s.quality === 'MISSING' && '有一段没测到'} onClick={() => setParts('use')} />
         <KpiCard icon="Leaf" grad="linear-gradient(135deg,#8ee08a,#2fb36a)" label="今日碳排放" value={num(s?.carbonKg == null ? null : s.carbonKg / 1000, 2)}
-          unit="t" sub={s?.carbonFactor != null && `每度电 ${num(s.carbonFactor, 3)} kg`} />
+          unit="t" sub={s?.carbonFactor != null && `每度电 ${num(s.carbonFactor, 3)} kg`} onClick={() => setParts('carbon')} />
       </div>
+      {parts && <Parts of={parts} live={live} sum={sum} use={use} onClose={() => setParts(null)} />}
       <div className="en-main">
         <LoadCard curve={curve} onHandle={suggested ? () => setAsking(suggested) : null} />
         <Strategy list={strategies} control={control} asking={asking} setAsking={setAsking} />

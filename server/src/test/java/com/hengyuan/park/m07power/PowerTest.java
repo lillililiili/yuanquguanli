@@ -58,7 +58,7 @@ class PowerTest extends ApiTestBase {
     node("PV1", "PV", "POWER_KW", "TODAY_KWH");
     node("ES1", "STORAGE", "POWER_KW", "SOC_PCT", "AVAILABLE_KWH");
     node("Q9", "BREAKER");
-    db.update("UPDATE power_nodes SET device_id = 77 WHERE code = 'ES1'");
+    db.update("UPDATE power_nodes SET device_id = 77, rated_capacity_kva = 500 WHERE code = 'ES1'");
     db.update("INSERT INTO power_links (from_node_id, to_node_id) VALUES (?, ?)", node.get("AH1"), node.get("M1"));
     when(devices.send(any())).thenReturn("CMD-1");
   }
@@ -336,6 +336,11 @@ class PowerTest extends ApiTestBase {
     assertThat(post(c, "", bad).data().get("fieldErrors").size()).isEqualTo(2);
     db.update("UPDATE power_nodes SET rated_capacity_kva = 150 WHERE code = 'ES1'");
     assertThat(post(c, "", plan(5, 6, "CHARGE")).data().at("/fieldErrors/powerKw").asString()).contains("150");
+    db.update("UPDATE power_nodes SET rated_capacity_kva = NULL WHERE code = 'ES1'");
+    assertThat(post(c, "", plan(5, 6, "CHARGE")).data().at("/fieldErrors/powerKw").asString()).contains("没登记最大功率");
+    db.update("UPDATE power_nodes SET rated_capacity_kva = 100 WHERE code = 'ES1'"); // 编完计划后改小，下发时也要拦
+    assertThat(post(c, "/" + p.get("id").asString() + "/confirm", Map.of()).message()).contains("不能超过最大功率 100 kW");
+    verify(devices, never()).send(any());
 
     JsonNode list = c.call("GET", "/power/storage-plans?status=PENDING&sort=-startAt", null).data();
     assertThat(list.get("total").asInt()).isEqualTo(2);

@@ -11,8 +11,8 @@ export default function CreateOrder({ team, device, onClose, onSaved }) {
   const [form, setForm] = useState({ type: '', title: '', content: '', assigneeId: '', ...NO_PLACE, deviceId: device?.id || '' })
   const keyFor = useRef(newKeeper()).current
   const { busy, fields, error, submit } = useSubmit(async () => {
-    const { type, title, content, deviceId, assigneeId } = form
-    const body = { type: type || null, title, content, deviceId: deviceId || null, assigneeId: assigneeId || null }
+    const { title, content, ...ids } = form
+    const body = { title, content, ...Object.fromEntries(Object.entries(ids).map(([k, v]) => [k, v || null])) } // 没选的传 null
     onSaved(await createOrder(body, keyFor(body)))
   })
   const edit = (k) => (e) => setForm({ ...form, [k]: e.target.value })

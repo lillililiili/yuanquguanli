@@ -194,6 +194,37 @@ final class Tables {
     @Select("SELECT count(*)::int FROM alarm_signals WHERE event_id = #{eventId} AND recovered_at IS NULL")
     int active(@Param("eventId") long eventId);
 
+    /** 告警没恢复、事件却归档了，返回归档时间。 */
+    @Select("""
+        SELECT e.archived_at FROM alarm_signals s JOIN events e ON e.id = s.event_id
+        WHERE s.source = #{source} AND s.source_signal_no = #{no} AND s.recovered_at IS NULL AND e.status = 'ARCHIVED'""")
+    OffsetDateTime archivedAt(@Param("source") String source, @Param("no") String no);
+
+    record Around(int total, int alarm, int offline) {}
+
+    /** 事件所在房间、楼层或楼栋现在的设备。 */
+    @Select("""
+        <script>
+        SELECT count(*)::int AS total, (count(*) FILTER (WHERE display_status = 'ALARM'))::int AS alarm,
+          (count(*) FILTER (WHERE display_status = 'OFFLINE'))::int AS offline
+        FROM v_device_state WHERE
+        <choose><when test="roomId != null">room_id = #{roomId}</when>
+          <when test="floorId != null">floor_id = #{floorId}</when>
+          <otherwise>building_id = #{buildingId}</otherwise></choose>
+        </script>""")
+    Around around(@Param("buildingId") Long buildingId, @Param("floorId") Long floorId, @Param("roomId") Long roomId);
+
+    /** 还在告警的信号里最近一条。只看会报恢复的来源，视频识别和通行异常不算；规则停用了也不算。 */
+    record Active(BigDecimal value, String unit) {}
+
+    @Select("""
+        SELECT v.value_num AS value, s.unit FROM alarm_signals s LEFT JOIN event_rules r ON r.id = s.rule_id
+          LEFT JOIN v_point_value v ON v.collected_at > now() - interval '10 minutes'
+            AND v.point_id = substring(s.source_signal_no FROM '^R[0-9]+-P([0-9]+)-')::bigint AND s.source = 'M04'
+        WHERE s.event_id = #{eventId} AND s.recovered_at IS NULL AND s.source IN ('M04','M06','PERIMETER','GATEWAY')
+          AND (s.rule_id IS NULL OR (r.enabled AND r.deleted_at IS NULL)) ORDER BY s.id DESC LIMIT 1""")
+    Active stillActive(@Param("eventId") long eventId);
+
     /** 程序重启后，接着上次没恢复的告警判断，不重复报。 */
     @Select("""
         SELECT source_signal_no FROM alarm_signals WHERE source = 'M04' AND rule_id = #{ruleId}

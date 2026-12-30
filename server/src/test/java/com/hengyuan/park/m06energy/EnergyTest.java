@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -367,6 +368,35 @@ class EnergyTest extends ApiTestBase {
     verify(alarms, times(1)).report(any());
     load(7, "1001");
     verify(alarms, times(2)).report(any());
+  }
+
+  @Test
+  void 事件归档了还在超限_按现在的上限重新报() {
+    load(1, "950");
+    ArgumentCaptor<Signal> s = ArgumentCaptor.forClass(Signal.class);
+    verify(alarms, times(1)).report(s.capture());
+    doReturn(at(0, "15:02")).when(alarms).archivedAt("M06", s.getValue().signalNo());
+    load(2, "950");
+    verify(alarms, times(1)).report(any());
+    load(3, "960");
+    load(4, "960");
+    verify(alarms, times(2)).report(any());
+    verify(alarms, never()).recovered(any(), any(), any());
+  }
+
+  @Test
+  void 负荷上限太大不让存_填错的能作废_至少留一条() throws Exception {
+    assertThat(post("/energy/load-limits", map("limitKw", 99_999_999)).data().at("/fieldErrors/limitKw").asString()).contains("99999");
+    assertThat(post("/energy/load-limits", map("limitKw", 0.5)).code()).isEqualTo(ErrorCode.BAD_REQUEST.code);
+    String wrong = post("/energy/load-limits", map("limitKw", 9500)).data().get("id").asString();
+    num(get("/energy/summary").get("limitKw"), "9500");
+    JsonNode v = post("/energy/load-limits/" + wrong + "/void", null).data();
+    assertThat(v.get("voidedByName").asString()).isEqualTo("测试boss");
+    num(get("/energy/summary").get("limitKw"), "900");
+    assertThat(post("/energy/load-limits/" + wrong + "/void", null).code()).isEqualTo(ErrorCode.WRONG_STATUS.code);
+    String last = get("/energy/load-limits").get(1).get("id").asString();
+    assertThat(post("/energy/load-limits/" + last + "/void", null).message()).contains("只剩这一条");
+    num(get("/energy/summary").get("limitKw"), "900");
   }
 
   @Test

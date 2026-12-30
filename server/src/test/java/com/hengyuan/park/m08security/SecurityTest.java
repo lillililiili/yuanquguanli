@@ -370,6 +370,21 @@ class SecurityTest extends ApiTestBase {
   }
 
   @Test
+  void 周界事件归档了还在报警_重新报一条() {
+    reading("ALARM", 1, now().minusSeconds(2), false);
+    db.update("UPDATE events SET status = 'ARCHIVED', close_type = 'FALSE_ALARM', false_alarm_reason = '误报', archived_at = now() "
+        + "WHERE id = (SELECT event_id FROM alarm_signals WHERE source = 'PERIMETER')");
+    reading("ALARM", 1, now().minusMinutes(1), false); // 归档前的读数不算
+    assertThat(count("alarm_signals WHERE source = 'PERIMETER'")).isEqualTo(1);
+    reading("ALARM", 1, now().plusSeconds(1), false);
+    reading("ALARM", 1, now().plusSeconds(2), false);
+    assertThat(count("alarm_signals WHERE source = 'PERIMETER'")).isEqualTo(2);
+    assertThat(count("events e JOIN alarm_signals s ON s.event_id = e.id WHERE s.source = 'PERIMETER' AND e.status <> 'ARCHIVED'")).isEqualTo(1);
+    reading("ALARM", 0, now().plusSeconds(3), false);
+    assertThat(count("perimeter_zones WHERE alarm_signal_no IS NOT NULL")).isZero();
+  }
+
+  @Test
   void 给助手的数和页面一样_以前的日期不给现在的数() throws Exception {
     assertThat(facts.facts(LocalDate.of(2020, 1, 1), null)).isEmpty(); // 从没识别过
     seen("1", "CH-1", "PERIMETER", "CLIMBING", "99", now());

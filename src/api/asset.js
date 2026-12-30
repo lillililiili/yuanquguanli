@@ -10,6 +10,8 @@ export const getFloor = (id, signal) => get('/floors/' + id, undefined, signal)
 export const listDevices = (params, signal) => get('/devices', params, signal)
 export const exportDevices = (params) => download('/devices/export', params)
 export const deviceStats = () => get('/devices/stats')
+/** 每种设备各有多少台 */
+export const deviceStatsByCategory = () => get('/devices/stats/by-category')
 export const keyDevices = () => get('/devices/key')
 export const deviceCategories = () => get('/devices/categories')
 export const getDevice = (id, signal) => get('/devices/' + id, undefined, signal)

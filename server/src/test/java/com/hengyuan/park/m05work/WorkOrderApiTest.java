@@ -80,7 +80,9 @@ class WorkOrderApiTest extends ApiTestBase {
 
   @Test
   void 新建后现场做完_直接完成并算用时() throws Exception {
+    assertThat(get(worker, "/work-orders/mine/counts").toString()).isEqualTo("{\"todayCount\":0,\"openCount\":0,\"doneToday\":0}");
     JsonNode o = order();
+    assertThat(get(worker, "/work-orders/mine/counts").toString()).isEqualTo("{\"todayCount\":1,\"openCount\":1,\"doneToday\":0}");
     assertThat(o.get("orderNo").asString()).matches("WO-\\d{8}-001");
     assertThat(o.get("location").asString()).isEqualTo("测试楼 1F");
     assertThat(o.get("allowedActions").toString()).isEqualTo("[\"REASSIGN\",\"CLOSE\"]");
@@ -92,6 +94,7 @@ class WorkOrderApiTest extends ApiTestBase {
     assertThat(o.get("durationMinutes").asInt()).isEqualTo(30);
     assertThat(get(worker, "/work-orders/mine?open=true").get("total").asInt()).isZero();
     assertThat(get(worker, "/work-orders/mine?open=false").get("total").asInt()).isEqualTo(1);
+    assertThat(get(worker, "/work-orders/mine/counts").toString()).isEqualTo("{\"todayCount\":1,\"openCount\":0,\"doneToday\":1}");
     JsonNode c = get(duty, "/work-orders/counts");
     assertThat(c.get("avgMinutes").asDouble()).isBetween(30.0, 31.0);
     assertThat(act(duty, o, "close", Map.of("reason", "不用做")).code()).isEqualTo(40902);
@@ -107,6 +110,33 @@ class WorkOrderApiTest extends ApiTestBase {
     assertThat(ok(create(Map.of(), key)).get("id")).isEqualTo(ok(create(Map.of(), key)).get("id"));
     assertThat(db.queryForObject("SELECT count(*) FROM work_orders", Integer.class)).isEqualTo(1);
     assertThat(worker.call("POST", "/work-orders", Map.of(), "Idempotency-Key", key()).code()).isEqualTo(40301);
+  }
+
+  @Test
+  void 只选位置不选设备_位置也要留下() throws Exception {
+    Long building = db.queryForObject("SELECT id FROM buildings WHERE code = 'T5'", Long.class);
+    Long floor = db.queryForObject("SELECT id FROM floors WHERE building_id = ?", Long.class, building);
+    Map<String, Object> b = new HashMap<>(Map.of("type", "INSPECTION", "title", "查漏水", "assigneeId", user("worker"), "buildingId", building));
+    JsonNode o = ok(duty.call("POST", "/work-orders", b, "Idempotency-Key", key()));
+    assertThat(o.get("location").asString()).isEqualTo("测试楼");
+    assertThat(o.get("deviceName").isNull()).isTrue();
+    b.put("floorId", floor);
+    assertThat(ok(duty.call("POST", "/work-orders", b, "Idempotency-Key", key())).get("location").asString()).isEqualTo("测试楼 1F");
+    b.put("roomId", 999999999);
+    assertThat(duty.call("POST", "/work-orders", b, "Idempotency-Key", key()).data().at("/fieldErrors/buildingId").asString()).contains("对不上");
+  }
+
+  @Test
+  void 改派和关闭都告诉原负责人() throws Exception {
+    JsonNode o = order();
+    o = ok(act(duty, o, "reassign", Map.of("assigneeId", user("other"), "reason", "张三请假")));
+    JsonNode n = get(worker, "/notifications?unread=true").at("/items/0");
+    assertThat(n.get("title").asString()).startsWith("已改派，不用处理了：新风机巡检");
+    assertThat(n.get("content").asString()).contains("测试other").contains("张三请假");
+    ok(act(duty, o, "close", Map.of("reason", "重复派了")));
+    n = get(new Client().login("other", PASSWORD), "/notifications?unread=true").at("/items/0");
+    assertThat(n.get("title").asString()).isEqualTo("已关闭，不用处理了：新风机巡检");
+    assertThat(n.get("content").asString()).contains("重复派了");
   }
 
   @Test
