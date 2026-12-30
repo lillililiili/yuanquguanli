@@ -42,7 +42,9 @@ export default function Floor({ building, floorId, deviceId }) {
   const placeOf = (d) => roomTitle(places.find((r) => r.devices.includes(d)))
   const visible = (d) => inGroup(group, d) && (!badOnly || isBad(d.tone))
   const bad = devices.filter((d) => isBad(d.tone)).length
-  const offline = devices.filter((d) => d.tone === 'offline').length
+  const count = (status) => devices.filter((d) => d.displayStatus === status).length
+  const offline = count('OFFLINE')
+  const unknown = count('UNKNOWN')
   const key = words.trim().toLowerCase()
   const listed = devices.filter((d) => visible(d) && (!key || [d.name, d.assetNo, d.pointCode, placeOf(d)].some((v) => v?.toLowerCase().includes(key))))
   const floors = siblings.data?.floors || []
@@ -70,13 +72,20 @@ export default function Floor({ building, floorId, deviceId }) {
               <button aria-label="上一层" disabled={at === 0} onClick={() => go(base + floors[at - 1].id)}><Icon name="ChevronUp" size={16} /></button>
             </div>
           )}
-          <span className="fl-totals">{rooms.length} 个房间 · {devices.length} 台设备{offline > 0 && ` · ${offline} 台离线`}</span>
+          <span className="fl-totals">{rooms.length} 个房间 · {devices.length} 台设备</span>
           <div className="seg fl-views">
             {[['rooms', 'PanelsTopLeft', '房间分布'], ['list', 'List', '设备清单']].map(([v, icon, name]) => (
               <button key={v} aria-pressed={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}><Icon name={icon} size={15} />{name}</button>
             ))}
           </div>
         </header>
+        {devices.length > 0 && (
+          <div className={'fl-quiet' + (bad ? ' bad' : '')}>
+            <Icon name={bad ? 'TriangleAlert' : 'CircleCheck'} size={18} />
+            {bad ? '本层有设备异常' : unknown ? '本层没有异常' : '本层设备运行正常'}
+            <span>{[`${devices.length - offline - unknown} 台在线`, `${offline} 台离线`, unknown > 0 && `${unknown} 台没有读数`].filter(Boolean).join('　')}</span>
+          </div>
+        )}
         <div className="fl-filter">
           {GROUPS.map(([k, name]) => {
             const n = devices.filter((d) => inGroup(k, d)).length

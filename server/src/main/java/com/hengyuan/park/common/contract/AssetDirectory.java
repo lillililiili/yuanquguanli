@@ -5,7 +5,12 @@ import java.util.List;
 
 /** 查设备和位置。M02 提供。建单据时用它取名称存一份，以后不跟着改。 */
 public interface AssetDirectory {
-  record Place(Long buildingId, String buildingName, Long floorId, String floorName, Long roomId, String roomName) {}
+  record Place(Long buildingId, String buildingName, Long floorId, String floorName, Long roomId, String roomName) {
+    /** 不在楼里的地方，例：停车场。只有名称，没有楼栋编号。 */
+    public static Place outdoor(String name) {
+      return new Place(null, name, null, null, null, null);
+    }
+  }
 
   record DeviceBrief(Long id, String assetNo, String pointCode, String name, String category, boolean controllable,
       Place place) {}

@@ -36,6 +36,7 @@ export function BookingsModal({ turn, onPick, onClose }) {
     { title: '受访人', key: 'hostName', width: 80 },
     { title: '事由', key: 'reason' },
     { title: '车牌', width: 100, render: (b) => plate(b.plateNo) },
+    { title: '车辆状态', width: 80, render: (b) => text(b.vehicleStatusText) },
     { title: '状态', width: 76, render: (b) => <Tag code={b.status} text={b.statusText} /> },
     { title: '临时权限', key: 'permitStatusText', width: 80 },
   ]
@@ -219,7 +220,7 @@ export function BookingDetail({ id, turn, onQr, onClose, onChanged }) {
             <div className="access-tiles">
               <div><span>入园</span><b>{v.arrivedAt ? hhmm(v.arrivedAt) : '—'}</b></div>
               <div><span>离园</span><b>{v.leftAt ? hhmm(v.leftAt) : '—'}</b></div>
-              {v.plateNo && <div><span>车辆</span><b>{v.vehicleInPark ? '在场' : '不在场'}</b></div>}
+              {v.plateNo && <div><span>车辆</span><b>{v.vehicleStatusText}</b></div>}
               {v.plateNo && <div><span>车位{v.spaceNo && ' ' + v.spaceNo}</span><b>{v.parkingStatusText}</b></div>}
               <div><span>临时权限</span><b>{v.permitStatusText}</b></div>
             </div>

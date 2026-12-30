@@ -139,9 +139,12 @@ class SecurityService {
     return mapper.algorithms(null).stream().map(SecurityService::view).toList();
   }
 
+  /** 复核太少时一两条就让准确率大起大落，先不算。条数待确认，见 docs/01 的 Q26。 */
+  private static final int MIN_SAMPLES = 20;
+
   /** 准确率按人工复核过的记录算。 */
   private static AlgorithmView view(Algorithm a) {
-    BigDecimal accuracy = a.sampleCount() == 0 ? null
+    BigDecimal accuracy = a.sampleCount() < MIN_SAMPLES ? null
         : BigDecimal.valueOf(a.correctCount() * 100L).divide(BigDecimal.valueOf(a.sampleCount()), 1, RoundingMode.HALF_UP);
     List<Long> cameras = split(a.cameraIds()).stream().map(Long::valueOf).toList();
     return new AlgorithmView(a.id(), a.name(), pct(a.threshold()), a.enabled(), cameras, accuracy, a.sampleCount(), a.lastCapturedAt());

@@ -53,7 +53,7 @@ async function register(page, title) {
   await box.getByLabel(/^事件名称/).fill(title)
   await box.getByLabel(/^类别/).selectOption('设备')
   await box.getByLabel(/^等级/).selectOption('重要')
-  await box.getByLabel(/^楼栋/).selectOption('1号配电房')
+  await box.getByLabel(/^位置/).selectOption('1号配电房')
   return box
 }
 /** 走接口把事件派给张伟，返回 { event, order } */

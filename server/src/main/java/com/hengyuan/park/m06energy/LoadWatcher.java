@@ -10,6 +10,7 @@ import com.hengyuan.park.m06energy.Tables.LoadAlarm;
 import com.hengyuan.park.m07power.LoadMeasured;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,8 +50,19 @@ class LoadWatcher {
     LoadAlarm open = alarms.open();
     if (open != null) {
       if (!e.minute().isAfter(open.startedAt)) return;
-      // 已经在报的，按开始时的上限判断有没有恢复，中途改上限不影响它
-      if (e.loadKw().compareTo(open.limitKwSnapshot) <= 0) {
+      OffsetDateTime archived = reporter.archivedAt(SOURCE, open.signalNo);
+      // 按开始时的上限判断有没有恢复，中途改上限不影响它；那条上限填错作废了，就按现在的
+      BigDecimal limit = limits.voidedSince(open.startedAt, e.minute()) ? limits.at(e.minute()) : open.limitKwSnapshot;
+      boolean over = limit != null && e.loadKw().compareTo(limit) > 0;
+      if (archived != null && over) {
+        // 事件归档了还在超限：这一条到此为止，按现在的上限重新判断
+        if (!e.minute().isAfter(archived)) return;
+        open.recoveredAt = e.minute();
+        alarms.updateById(open);
+        raise(e);
+        return;
+      }
+      if (!over) {
         open.recoveredAt = e.minute();
         alarms.updateById(open);
         reporter.recovered(SOURCE, open.signalNo, e.minute());
@@ -60,6 +72,10 @@ class LoadWatcher {
       }
       return;
     }
+    raise(e);
+  }
+
+  private void raise(LoadMeasured e) {
     BigDecimal limit = limits.at(e.minute());
     if (limit == null || e.loadKw().compareTo(limit) <= 0) return;
     LoadAlarm a = new LoadAlarm();

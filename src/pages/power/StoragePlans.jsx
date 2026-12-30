@@ -8,11 +8,12 @@ import { withUnit } from './OneLine'
 
 const clock = (t) => dateTime(t).slice(11, 16)
 export const today = () => dateTime(new Date()).slice(0, 10)
+const plain = (v) => num(v, Number(v) % 1 ? 1 : 0)
 const canCancel = (p) => ['PENDING', 'SENT', 'RUNNING'].includes(p.status) && !p.cancelling
 const toTime = (v) => (v ? v + ':00+08:00' : null)
 
 /** 某一天的充放电计划。list 是 useLoad 的结果 */
-export default function StoragePlans({ list, storages, control }) {
+export default function StoragePlans({ list, storages, control, onDay }) {
   const [creating, setCreating] = useState(false)
   const [viewing, setViewing] = useState(null)
   const [sending, setSending] = useState(null)
@@ -51,8 +52,9 @@ export default function StoragePlans({ list, storages, control }) {
       )}
       {creating && (
         <CreatePlan storages={storages} onClose={() => setCreating(false)}
-          onSaved={() => {
+          onSaved={(p) => {
             setCreating(false)
+            onDay(dateTime(p.startAt).slice(0, 10)) // 列表跳到计划那一天
             done('已保存，下发后才会执行')
           }} />
       )}
@@ -119,10 +121,10 @@ function CancelPlan({ plan, onClose, onSaved }) {
   )
 }
 
-const Foot = ({ busy, onClose, okText }) => (
+const Foot = ({ busy, off, onClose, okText }) => (
   <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
     <button type="button" className="btn" disabled={busy} onClick={onClose}>返回</button>
-    <button className="btn pri" disabled={busy}>{busy ? '处理中…' : okText}</button>
+    <button className="btn pri" disabled={busy || off}>{busy ? '处理中…' : okText}</button>
   </div>
 )
 
@@ -137,9 +139,9 @@ function CreatePlan({ storages, onClose, onSaved }) {
       ...form, powerKw: n(form.powerKw), minSocPct: n(form.minSocPct), maxSocPct: n(form.maxSocPct),
       startAt: toTime(form.startAt), endAt: toTime(form.endAt),
     }
-    await createStoragePlan(body, keyFor(body))
-    onSaved()
+    onSaved(await createStoragePlan(body, keyFor(body)))
   })
+  const max = storages.find((s) => s.id === form.nodeId)?.ratedCapacityKva
   const edit = (k) => (e) => setForm({ ...form, [k]: e.target.value })
   const input = (k, label, props) => (
     <Field label={label} required error={fields[k]}>
@@ -163,14 +165,15 @@ function CreatePlan({ storages, onClose, onSaved }) {
               <option value="CHARGE">充电</option>
             </select>
           </Field>
-          {input('powerKw', '功率（kW）', { type: 'number', min: 0, step: 'any' })}
+          {input('powerKw', '功率（kW）', { type: 'number', min: 0, step: 'any', placeholder: max == null ? '' : `最大 ${plain(max)}` })}
           {input('startAt', '开始时间', { type: 'datetime-local' })}
           {input('endAt', '结束时间', { type: 'datetime-local' })}
           {input('minSocPct', '最低电量（%）', { type: 'number', min: 0, max: 100, step: 'any' })}
           {input('maxSocPct', '最高电量（%）', { type: 'number', min: 0, max: 100, step: 'any' })}
         </div>
+        {max == null && <p className="form-error" role="alert">还没登记这套储能的最大功率，不能建计划。请管理员到“基础资料”的接线图元件里填。</p>}
         {error && <div className="form-error" role="alert">{error.message}</div>}
-        <Foot busy={busy} onClose={onClose} okText="保存" />
+        <Foot busy={busy} off={max == null} onClose={onClose} okText="保存" />
       </form>
     </Modal>
   )

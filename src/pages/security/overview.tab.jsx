@@ -77,7 +77,7 @@ function Summary({ turn }) {
     ['Video', '#a48bff,#6b5ce7', '摄像机', d.cameraCount, '台', d.cameraOnlineCount != null && `在线 ${num(d.cameraOnlineCount)}`],
     ['ScanEye', '#6aa8ff,#3c6fe8', '启用的识别算法', d.algorithmEnabledCount, '类', d.algorithmCount != null && `共 ${num(d.algorithmCount)} 类`],
     ['ShieldAlert', '#ff8a7a,#e5484d', '今日安防告警', d.todayEventCount, '起', d.todayOpenEventCount != null && `待处理 ${num(d.todayOpenEventCount)}`,
-      can(permissions, 'event:view') && (() => go('#/events/pending?category=SECURITY'))],
+      can(permissions, 'event:view') && (() => go('#/events/pending?category=SECURITY&day=' + today()))],
     ['Fence', '#3fd3c0,#0a8f80', '周界防区', d.zoneCount, '个', d.zoneArmedCount != null && `已布防 ${num(d.zoneArmedCount)}`, () => go('#/security/perimeter')],
     ['Footprints', '#ffc96b,#f59e0b', '今日识别记录', d.todayRecognitionCount, '条', null, () => go('#/security/records?date=' + today())],
   ]
@@ -160,7 +160,7 @@ function Algorithms({ turn, onChanged }) {
               {manage ? <Switch on={a.enabled} onChange={(v) => flip(a, v)} /> : <span className={'tag ' + (a.enabled ? 'green' : 'gray')}>{a.enabled ? '启用' : '停用'}</span>}
             </div>
             <div className="row muted">
-              <span>{a.cameraIds.length} 台摄像机 · 复核 {num(a.sampleCount)} 条</span>
+              <span>{a.cameraIds.length} 台摄像机 · 复核 {num(a.sampleCount)} 条{a.sampleCount > 0 && a.accuracyPct == null && '，太少先不算'}</span>
               <span className="grow">{a.accuracyPct != null && <Bar v={a.accuracyPct} />}</span>
               {manage && <button className="link" onClick={() => setEditing(a)}>设置</button>}
             </div>

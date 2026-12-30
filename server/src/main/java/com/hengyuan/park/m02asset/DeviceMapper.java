@@ -94,6 +94,16 @@ interface DeviceMapper extends BaseMapper<Device> {
       FROM v_device_state""")
   Stats stats();
 
+  record CategoryStats(DeviceCategory category, int total, int offline, int unknown, int alarm, int repairing, int keyCount) {}
+
+  @Select("""
+      SELECT category, count(*)::int AS total, count(*) FILTER (WHERE display_status = 'OFFLINE')::int AS offline,
+        count(*) FILTER (WHERE display_status = 'UNKNOWN')::int AS unknown,
+        count(*) FILTER (WHERE display_status = 'ALARM')::int AS alarm,
+        count(*) FILTER (WHERE display_status = 'REPAIRING')::int AS repairing, count(*) FILTER (WHERE is_key)::int AS key_count
+      FROM v_device_state GROUP BY category ORDER BY total DESC, category""")
+  List<CategoryStats> statsByCategory();
+
   record KeyDevice(Long id, String assetNo, String name, DeviceCategory category, String buildingName, String floorName,
       String roomName, DisplayStatus displayStatus, int abnormalCount, String healthNote, OffsetDateTime healthScoredAt) {}
 

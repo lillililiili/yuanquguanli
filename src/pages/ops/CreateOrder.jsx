@@ -11,8 +11,8 @@ export default function CreateOrder({ team, device, onClose, onSaved }) {
   const [form, setForm] = useState({ type: '', title: '', content: '', assigneeId: '', ...NO_PLACE, deviceId: device?.id || '' })
   const keyFor = useRef(newKeeper()).current
   const { busy, fields, error, submit } = useSubmit(async () => {
-    const { type, title, content, deviceId, assigneeId } = form
-    const body = { type: type || null, title, content, deviceId: deviceId || null, assigneeId: assigneeId || null }
+    const { title, content, ...ids } = form
+    const body = { title, content, ...Object.fromEntries(Object.entries(ids).map(([k, v]) => [k, v || null])) } // 没选的传 null
     onSaved(await createOrder(body, keyFor(body)))
   })
   const edit = (k) => (e) => setForm({ ...form, [k]: e.target.value })
@@ -26,7 +26,7 @@ export default function CreateOrder({ team, device, onClose, onSaved }) {
         <div className="wo-two">
           <Pick label="类型" required error={fields.type} value={form.type} onChange={edit('type')} items={TYPES.filter(([c]) => c !== 'EVENT')} />
           <Pick label="负责人" required error={fields.assigneeId} value={form.assigneeId} onChange={edit('assigneeId')} items={people(team)} />
-          {!device && <PlacePicker value={form} onChange={(p) => setForm({ ...form, ...p })} fields={fields} />}
+          {!device && <PlacePicker value={form} onChange={(p) => setForm({ ...form, ...p })} fields={fields} outdoor />}
         </div>
         <Field label="要做什么" error={fields.content}>
           <textarea className="inp" rows={3} maxLength={1000} value={form.content} onChange={edit('content')} />

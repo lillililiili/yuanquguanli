@@ -116,7 +116,7 @@ test('断网时工单被改派，连上后说明原因，可以不传', async ({
   await expect(page.getByText('接单没传上去')).toBeVisible({ timeout: 20_000 })
   await page.getByRole('button', { name: '不传了' }).click()
   await expect(page.getByText('接单没传上去')).toBeHidden()
-  await expect(page.getByText('没找到这条记录')).toBeVisible()
+  await expect(page.getByText('这张工单不归你处理了')).toBeVisible()
   await page.getByRole('button', { name: '全部工单' }).click()
   await expect(page.getByText('没有要处理的工单')).toBeVisible()
   expect(state()).toBe('')

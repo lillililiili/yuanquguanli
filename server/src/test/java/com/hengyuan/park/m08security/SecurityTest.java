@@ -300,17 +300,21 @@ class SecurityTest extends ApiTestBase {
 
   @Test
   void 复核后算准确率() throws Exception {
-    for (int i = 1; i <= 4; i++) seen("" + i, "CH-1", "PERIMETER", "PERSON", "90", now());
+    for (int i = 1; i <= 21; i++) seen("" + i, "CH-1", "PERIMETER", "PERSON", "90", now());
     assertThat(find("/algorithms", "周界入侵、攀爬").get("accuracyPct").isNull()).isTrue();
-    JsonNode items = get("/recognitions").get("items");
-    for (int i = 0; i < 3; i++) {
+    JsonNode items = get("/recognitions?pageSize=100").get("items");
+    for (int i = 0; i < 20; i++) {
+      if (i == 19) {
+        assertThat(find("/algorithms", "周界入侵、攀爬").get("accuracyPct").isNull()).isTrue(); // 只复核了 19 条，先不算
+        assertThat(find("/algorithms", "周界入侵、攀爬").get("sampleCount").asInt()).isEqualTo(19);
+      }
       Reply r = guard.call("PUT", "/recognitions/" + items.get(i).get("id").asString() + "/review",
           Map.of("reviewResult", i == 0 ? "WRONG" : "CORRECT"));
       assertThat(r.data().get("reviewResultText").asString()).isEqualTo(i == 0 ? "识别错误" : "识别正确");
     }
     JsonNode a = find("/algorithms", "周界入侵、攀爬");
-    assertThat(a.get("accuracyPct").decimalValue()).isEqualByComparingTo("66.7");
-    assertThat(a.get("sampleCount").asInt()).isEqualTo(3);
+    assertThat(a.get("accuracyPct").decimalValue()).isEqualByComparingTo("95");
+    assertThat(a.get("sampleCount").asInt()).isEqualTo(20);
     assertThat(a.get("lastCapturedAt").isNull()).isFalse();
   }
 
@@ -367,6 +371,21 @@ class SecurityTest extends ApiTestBase {
     reading("ALARM", 1, now(), false); // 撤防时不报
     assertThat(find("/perimeter-zones", "北侧周界 01").get("armed").asBoolean()).isFalse();
     assertThat(count("alarm_signals WHERE source = 'PERIMETER'")).isEqualTo(1);
+  }
+
+  @Test
+  void 周界事件归档了还在报警_重新报一条() {
+    reading("ALARM", 1, now().minusSeconds(2), false);
+    db.update("UPDATE events SET status = 'ARCHIVED', close_type = 'FALSE_ALARM', false_alarm_reason = '误报', archived_at = now() "
+        + "WHERE id = (SELECT event_id FROM alarm_signals WHERE source = 'PERIMETER')");
+    reading("ALARM", 1, now().minusMinutes(1), false); // 归档前的读数不算
+    assertThat(count("alarm_signals WHERE source = 'PERIMETER'")).isEqualTo(1);
+    reading("ALARM", 1, now().plusSeconds(1), false);
+    reading("ALARM", 1, now().plusSeconds(2), false);
+    assertThat(count("alarm_signals WHERE source = 'PERIMETER'")).isEqualTo(2);
+    assertThat(count("events e JOIN alarm_signals s ON s.event_id = e.id WHERE s.source = 'PERIMETER' AND e.status <> 'ARCHIVED'")).isEqualTo(1);
+    reading("ALARM", 0, now().plusSeconds(3), false);
+    assertThat(count("perimeter_zones WHERE alarm_signal_no IS NOT NULL")).isZero();
   }
 
   @Test

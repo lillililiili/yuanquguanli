@@ -12,11 +12,13 @@ class IotJobs {
   private final ReadingIngest ingest;
   private final DeviceStates states;
   private final CommandService commands;
+  private final GatewayAlarms gateways;
 
-  IotJobs(ReadingIngest ingest, DeviceStates states, CommandService commands) {
+  IotJobs(ReadingIngest ingest, DeviceStates states, CommandService commands, GatewayAlarms gateways) {
     this.ingest = ingest;
     this.states = states;
     this.commands = commands;
+    this.gateways = gateways;
   }
 
   @EventListener(ApplicationReadyEvent.class)
@@ -33,6 +35,7 @@ class IotJobs {
   @Scheduled(initialDelay = 120, fixedDelay = 30, timeUnit = TimeUnit.SECONDS)
   void refreshStates() {
     states.refresh();
+    gateways.check();
   }
 
   @Scheduled(initialDelay = 20, fixedDelay = 60, timeUnit = TimeUnit.SECONDS)

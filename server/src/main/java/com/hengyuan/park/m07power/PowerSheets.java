@@ -142,7 +142,7 @@ final class PowerSheets {
     public List<Column> columns() {
       return List.of(Column.text("编号", 40).asKey(), Column.text("名称", 60).required().hint("要分两行显示，中间写 |"),
           Column.choice("类型", NodeType.class).required(), Column.text(DEVICE, 40).hint("设备台账里的点位编号，没有的写资产编号"),
-          Column.text("电压等级", 10).hint("例 10kV"), Column.decimal("额定容量", "0.01", "99999999", 2).hint("kVA，变压器填了才能算负载率"),
+          Column.text("电压等级", 10).hint("例 10kV"), Column.decimal("额定容量", "0.01", "99999999", 2).hint("变压器填 kVA，才能算负载率；储能填最大充放电功率 kW，才能编充放电计划"),
           Column.decimal("横坐标", "-99999", "99999", 2).required().hint("图上从左往右"),
           Column.decimal("纵坐标", "-99999", "99999", 2).required().hint("图上从上往下"));
     }

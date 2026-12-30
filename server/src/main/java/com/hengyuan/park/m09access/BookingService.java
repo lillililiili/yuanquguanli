@@ -25,6 +25,7 @@ import com.hengyuan.park.m09access.BookingController.CreateRequest;
 import com.hengyuan.park.m09access.Codes.BookingStatus;
 import com.hengyuan.park.m09access.Codes.ParkingStatus;
 import com.hengyuan.park.m09access.Codes.PermitStatus;
+import com.hengyuan.park.m09access.Codes.VehicleStatus;
 import com.hengyuan.park.m09access.Codes.SpaceStatus;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
@@ -195,7 +196,13 @@ class BookingService {
     return new BookingView(b.id(), b.bookingNo(), b.visitorName(), phone.substring(0, 3) + "****" + phone.substring(phone.length() - 4),
         b.company(), b.hostUserId(), b.hostName(), b.reason(), b.plateNo(), b.visitStart(), b.visitEnd(), b.status(),
         b.rejectReason(), b.permitStatus(), b.parkingStatus(), b.parkingStatus() == ParkingStatus.NONE ? null : b.spaceNo(),
-        b.arrivedAt(), b.leftAt(), b.vehicleInPark(), actions, qrCodeUrl);
+        b.arrivedAt(), b.leftAt(), b.vehicleInPark(), vehicle(b), actions, qrCodeUrl);
+  }
+
+  private static VehicleStatus vehicle(BookingRow b) {
+    if (b.vehicleInPark()) return VehicleStatus.IN_PARK;
+    if (b.vehicleCame()) return VehicleStatus.OUT;
+    return b.plateNo() == null ? null : VehicleStatus.NOT_IN;
   }
 
   /** 每 5 分钟：昨天及以前没来的标未到访，到期的临时权限收回。 */

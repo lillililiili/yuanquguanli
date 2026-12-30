@@ -82,6 +82,8 @@ export default function Controls({ device: d, points, online, onDone }) {
   )
 }
 
+const REASONS = ['现场的人要求', '太热或太冷', '没人用，关掉省电', '到点开关', '检修测试']
+
 function Ask({ device, command, title, params, onClose, onSent }) {
   const [reason, setReason] = useState('')
   const keyFor = useRef(newKeeper()).current
@@ -102,6 +104,9 @@ function Ask({ device, command, title, params, onClose, onSent }) {
         <Field label="原因" required error={fields.reason || fields.params || fields.command}>
           <input className="inp" autoFocus maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
+        <div className="row tw-reasons">
+          {REASONS.map((r) => <button key={r} type="button" className={'tag ' + (reason === r ? 'green' : 'gray')} onClick={() => setReason(r)}>{r}</button>)}
+        </div>
       </form>
       {error && <div className="form-error" role="alert">{error.message}</div>}
     </Modal>

@@ -1,7 +1,8 @@
-import { useState } from 'react'
-import { latest } from '../../api/iot'
+import { useEffect, useState } from 'react'
+import { exportReadings, latest } from '../../api/iot'
 import Icon from '../../components/Icon'
-import { Empty, ErrorBox, Loading, StatusTag, usePolling } from '../../components/base'
+import { Empty, ErrorBox, Loading, StatusTag, usePolling, useSubmit } from '../../components/base'
+import { toast } from '../../bus'
 import { dateTime } from '../../format'
 import { can, useSession } from '../../session'
 import Trend from '../ops/Trend'
@@ -16,6 +17,10 @@ export default function DevicePanel({ device: d }) {
   const [pointId, setPointId] = useState(null)
   const load = () => latest(d.id).then((data) => setNow({ data, error: null }), (error) => setNow({ data: null, error }))
   usePolling(load, 10_000)
+  const exporting = useSubmit(() => exportReadings(d.id))
+  useEffect(() => {
+    if (exporting.error) toast(exporting.error.message, 'alarm')
+  }, [exporting.error])
   const { data, error } = now
   const points = data?.points || []
   const numbers = points.filter(isNumber)
@@ -43,6 +48,11 @@ export default function DevicePanel({ device: d }) {
             })}
           </div>
           {data?.lastCollectedAt && <p className="muted tw-time">最近读数 {dateTime(data.lastCollectedAt)}</p>}
+          {numbers.length > 0 && can(permissions, 'data:export') && (
+            <button className="btn tw-export" title="最近 24 小时，每小时一行" disabled={exporting.busy} onClick={exporting.submit}>
+              <Icon name="Download" size={15} />{exporting.busy ? '导出中…' : '导出数据'}
+            </button>
+          )}
         </Loading>
       )}
       {data && d.controllable && commandsOf(d.category) && can(permissions, 'device:control') && (

@@ -1,7 +1,9 @@
 // M03 设备接入
-import { del, get, post, put } from './request'
+import { del, download, get, post, put } from './request'
 
 export const latest = (deviceId) => get(`/devices/${deviceId}/latest`)
+/** 最近 24 小时的读数，每小时一行 */
+export const exportReadings = (deviceId) => download(`/devices/${deviceId}/readings/export`)
 /** params: { startAt, endAt, interval: minute 或 hour } */
 export const pointHistory = (pointId, params) => get(`/points/${pointId}/history`, params)
 export const listSubsystems = () => get('/subsystems')

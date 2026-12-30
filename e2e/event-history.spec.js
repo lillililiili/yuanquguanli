@@ -75,7 +75,7 @@ test('来了消息铃铛马上变，点开跳过去，全部已读', async ({ pa
   await page.getByLabel(/^事件名称/).fill('大厅漏水')
   await page.getByRole('dialog').getByLabel(/^类别/).selectOption({ label: '设备' })
   await page.getByRole('dialog').getByLabel(/^等级/).selectOption({ label: '重要' })
-  await page.getByRole('dialog').getByLabel(/^楼栋/).selectOption({ label: '综合办公楼' })
+  await page.getByRole('dialog').getByLabel(/^位置/).selectOption({ label: '综合办公楼' })
   await page.getByRole('button', { name: '登记', exact: true }).click()
   sql(`INSERT INTO notifications (biz_type, biz_id, receiver_id, receiver_name_snapshot, channel, title, content, status)
     SELECT 'maintenance_plan', 1, id, real_name, 'IN_APP', '保养计划要换负责人', '换人后才会生成工单。', 'SENT' FROM users WHERE username = 'dispatcher'`)

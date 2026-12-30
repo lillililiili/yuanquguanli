@@ -5,7 +5,7 @@ import { archiveEvent, dispatchEvent, eventPeople, falseAlarm, notifyEvent, revi
 import { newKeeper } from '../../api/request'
 import { toast } from '../../bus'
 import { dateTime } from '../../format'
-import { Photos, minutesOf } from './parts'
+import { Photos, minutesOf, reading } from './parts'
 
 /** 右下角：现在该做什么。按钮按后端给的 allowedActions 显示 */
 export default function ActionPanel({ e, act }) {
@@ -46,7 +46,7 @@ function usePeople() {
   return { ...state, load }
 }
 
-function People({ type, state, filter = () => true, picked, onPick }) {
+function People({ type, state, load, filter = () => true, picked, onPick }) {
   if (state.error) return <ErrorBox error={state.error} onRetry={state.load} />
   if (!state.people) return <Loading on style={{ minHeight: 90 }} />
   return (
@@ -54,7 +54,7 @@ function People({ type, state, filter = () => true, picked, onPick }) {
       {state.people.filter(filter).map((p) => (
         <label key={p.id} className={picked.includes(p.id) ? 'on' : ''}>
           <input type={type} name="person" checked={picked.includes(p.id)} onChange={() => onPick(p.id)} />
-          <b>{p.realName}</b><span className="muted">{p.departmentName}</span>
+          <b>{p.realName}</b><span className="muted">{[p.departmentName, load && `手上 ${p.openCount} 单`].filter(Boolean).join('，')}</span>
         </label>
       ))}
     </div>
@@ -63,7 +63,7 @@ function People({ type, state, filter = () => true, picked, onPick }) {
 
 function Notify({ e, act }) {
   const people = usePeople()
-  const [picked, setPicked] = useState([])
+  const [picked, setPicked] = useState(e.defaultReceiverIds)
   const { busy, fields, error, submit } = useSubmit(async () => {
     await act(() => notifyEvent(e.id, { receiverIds: picked, channels: ['IN_APP'], version: e.version }))
   })
@@ -91,7 +91,7 @@ function Dispatch({ e, act }) {
   return (
     <form onSubmit={submit}>
       <Heading icon="Send">派单</Heading>
-      <People type="radio" state={people} filter={(p) => p.canHandle} picked={[who]} onPick={setWho} />
+      <People type="radio" load state={people} filter={(p) => p.canHandle} picked={[who]} onPick={setWho} />
       <Field label="处置要求" error={fields.content}>
         <textarea className="inp" rows={2} maxLength={1000} value={content} onChange={(x) => setContent(x.target.value)} />
       </Field>
@@ -111,7 +111,7 @@ function Review({ e, act }) {
     <form onSubmit={submit}>
       <Heading icon="ClipboardCheck">复核</Heading>
       <Handled e={e} />
-      <Photos files={e.files} />
+      <Photos files={e.files} logs={e.timelines} />
       <Field label="复核意见（退回必填）" error={fields.comment}>
         <textarea className="inp" rows={3} maxLength={500} value={comment} onChange={(x) => setComment(x.target.value)} />
       </Field>
@@ -134,10 +134,18 @@ function Archive({ e, act }) {
       <Heading icon="Archive">归档</Heading>
       <Handled e={e} />
       {e.reviewComment && <p className="ev-note"><b>复核意见</b>{e.reviewComment}</p>}
+      <StillOn e={e} />
       {error && <div className="form-error" role="alert">{error.message}</div>}
       <Submit busy={busy} icon="Archive">归档，之后不能再改</Submit>
     </form>
   )
+}
+
+/** 设备还没恢复就归档，先说清楚会怎样 */
+function StillOn({ e }) {
+  if (!e.alarmActive) return null
+  const now = reading(e.currentValue, e.unit)
+  return <p className="ev-still" role="alert"><Icon name="TriangleAlert" size={16} />{now ? `现在 ${now}，还在超限。` : '告警还没恢复。'}归档后会重新报一条。</p>
 }
 
 function Handled({ e }) {
@@ -188,6 +196,7 @@ function FalseAlarm({ e, act, onClose }) {
         <Field label="误报原因" required error={fields.reason}>
           <textarea className="inp" autoFocus rows={3} maxLength={300} value={reason} onChange={(x) => setReason(x.target.value)} />
         </Field>
+        <StillOn e={e} />
         <p className="muted" style={{ margin: '0 0 14px', fontSize: 13 }}>{e.workOrderNo ? `工单 ${e.workOrderNo} 会一起关闭，` : ''}归档后不能再改。</p>
         {error && <div className="form-error" role="alert">{error.message}</div>}
         <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>

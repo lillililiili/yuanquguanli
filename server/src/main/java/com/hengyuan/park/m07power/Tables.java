@@ -62,6 +62,10 @@ final class Tables {
         FROM power_point_maps m JOIN power_nodes n ON n.id = m.node_id AND n.deleted_at IS NULL ORDER BY m.id""")
     List<MapRow> maps();
 
+    /** 按报警规则正在超限的测点。 */
+    @Select("SELECT point_id FROM v_point_alarm")
+    List<Long> alarmPoints();
+
     @Update("""
         UPDATE power_point_maps SET last_value = #{value,jdbcType=NUMERIC}, last_text = #{text,jdbcType=VARCHAR},
           last_quality = #{quality}, last_collected_at = #{at}, updated_at = now()

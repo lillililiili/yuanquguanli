@@ -2,11 +2,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Icon from '../../components/Icon'
 import { Card, Empty, ErrorBox, Loading, Seg, StatusTag } from '../../components/base'
-import { getOrder, myOrders } from '../../api/work'
+import { getOrder, myCounts, myOrders } from '../../api/work'
 import { subscribe } from '../../api/push'
 import { go } from '../../bus'
 import { dateTime, text } from '../../format'
 import { useSession } from '../../session'
+import { readAbout } from '../../api/event'
+import { LevelTag } from '../events/parts'
 import Task from './Task'
 import { useOutbox, withPending } from './outbox'
 import './mobile.css'
@@ -20,12 +22,15 @@ export default function Mine({ params }) {
   const [open, setOpen] = useState(true)
   const [size, setSize] = useState(SIZE)
   const [list, setList] = useState({ items: null, total: 0, error: null })
+  const [counts, setCounts] = useState(null)
+  const [turn, setTurn] = useState(0) // 工单有变化，打开着的那张也重新取
   const [details, setDetails] = useState({}) // 看过的和没结束的工单都留着，断网时还能看
   const latest = useRef(0)
 
   const keep = useCallback((o) => setDetails((all) => ({ ...all, [o.id]: o })), [])
   const load = useCallback(async () => {
     const mine = ++latest.current
+    myCounts().then((c) => mine === latest.current && setCounts(c), () => {}) // 断网时留着之前的数
     try {
       const d = await myOrders({ open, pageSize: size })
       if (mine !== latest.current) return
@@ -37,7 +42,11 @@ export default function Mine({ params }) {
   }, [open, size, keep])
   useEffect(() => {
     load()
-    const stop = subscribe('notification', load, load)
+    const changed = () => {
+      load()
+      setTurn((n) => n + 1)
+    }
+    const stop = subscribe('notification', changed, changed)
     return () => {
       latest.current++
       stop()
@@ -47,6 +56,9 @@ export default function Mine({ params }) {
     keep(order)
     load()
   })
+  useEffect(() => {
+    if (params[0]) readAbout('work_order', params[0])
+  }, [params[0], turn])
   const change = (value) => {
     setOpen(value)
     setSize(SIZE)
@@ -59,6 +71,13 @@ export default function Mine({ params }) {
   return (
     <div className={'page mo-page' + (params[0] ? ' mo-opened' : '')}>
       <Card title="我的工单" className="mo-list" right={<Seg items={[[true, '待处理'], [false, '已结束']]} value={open} onChange={change} />}>
+        {counts && (
+          <dl className="mo-counts">
+            {[['今日任务', counts.todayCount], ['待处理', counts.openCount], ['今日完成', counts.doneToday]].map(([name, n]) => (
+              <div key={name}><dd className="num">{n}</dd><dt>{name}</dt></div>
+            ))}
+          </dl>
+        )}
         {list.error && !list.items ? <ErrorBox error={list.error} onRetry={load} /> : (
           <Loading on={!list.items} style={{ minHeight: 120 }}>
             {list.error && <div className="mo-offline" role="status"><Icon name="WifiOff" size={15} />没连上，显示的是之前的内容</div>}
@@ -67,7 +86,7 @@ export default function Mine({ params }) {
               const waiting = outbox.items.some((i) => i.orderId === o.id)
               return (
                 <button key={o.id} className={'mo-item' + (o.id === id ? ' on' : '')} onClick={() => go('#/mobile/' + o.id)}>
-                  <span className="row"><b className="grow">{o.title}</b><StatusTag code={o.status} text={o.statusText} /></span>
+                  <span className="row"><b className="grow">{o.title}</b>{o.levelText && <LevelTag e={o} />}<StatusTag code={o.status} text={o.statusText} /></span>
                   <span className="mo-sub">{text(o.location)}<span className="num">{dateTime(o.createdAt).slice(5, 16)}</span></span>
                   {waiting && <span className="mo-wait">有内容没上传</span>}
                 </button>
@@ -79,7 +98,7 @@ export default function Mine({ params }) {
         )}
       </Card>
       <div className="mo-detail">
-        {id ? <Task key={id} id={id} order={details[id]} onLoaded={keep} onDropped={load} outbox={outbox} />
+        {id ? <Task key={id} id={id} turn={turn} order={details[id]} onLoaded={keep} onDropped={load} outbox={outbox} />
           : list.items && <Card title="工单内容" className="mo-blank"><Empty text="没有选中的工单" /></Card>}
       </div>
     </div>

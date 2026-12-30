@@ -12,6 +12,7 @@ import com.hengyuan.park.common.auth.CurrentUser;
 import com.hengyuan.park.common.auth.Permission;
 import com.hengyuan.park.common.contract.AssetDirectory;
 import com.hengyuan.park.common.contract.AssetDirectory.DeviceBrief;
+import com.hengyuan.park.common.contract.AssetDirectory.Place;
 import com.hengyuan.park.common.contract.DeviceControl;
 import com.hengyuan.park.common.contract.UserDirectory.UserBrief;
 import com.hengyuan.park.common.file.FileService;
@@ -28,6 +29,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,7 +64,12 @@ class WorkOrderService {
   PageResult<OrderView> list(OrderFilter f, PageQuery q) {
     Page<Order> page = q.toPage(SORTABLE, "-createdAt");
     orders.selectPage(page, where(f));
-    return PageResult.of(page, OrderView::new);
+    return views(page);
+  }
+
+  private PageResult<OrderView> views(Page<Order> page) {
+    Map<Long, EventFlow.Trigger> t = events.triggers(page.getRecords().stream().map(o -> o.eventId).filter(Objects::nonNull).toList());
+    return PageResult.of(page, o -> new OrderView(o).with(o.eventId == null ? null : t.get(o.eventId)));
   }
 
   /** 平均用时只算已完成的，从派单到完成。 */
@@ -100,12 +107,21 @@ class WorkOrderService {
   /** 每个能派单的人手上几单、今天完成几单。 */
   List<Workload> team() {
     CurrentUser me = Auth.user();
-    OffsetDateTime today = LocalDate.now(JsonConfig.BEIJING).atStartOfDay(JsonConfig.BEIJING).toOffsetDateTime();
-    Map<Long, OrderMapper.Load> loads = orders.loads(today).stream().collect(Collectors.toMap(OrderMapper.Load::assigneeId, l -> l));
+    Map<Long, OrderMapper.Load> loads = loads();
     return events.handlers().stream().filter(u -> me.canSeeOwnedBy(u.id())).map(u -> {
       OrderMapper.Load l = loads.get(u.id());
       return new Workload(u.id(), u.realName(), u.departmentName(), l == null ? 0 : l.openCount(), l == null ? 0 : l.doneToday());
     }).toList();
+  }
+
+  private Map<Long, OrderMapper.Load> loads() {
+    OffsetDateTime today = LocalDate.now(JsonConfig.BEIJING).atStartOfDay(JsonConfig.BEIJING).toOffsetDateTime();
+    return orders.loads(today).stream().collect(Collectors.toMap(OrderMapper.Load::assigneeId, l -> l));
+  }
+
+  MyCounts myCounts() {
+    OrderMapper.Load l = loads().get(Auth.user().id());
+    return l == null ? new MyCounts(0, 0, 0) : new MyCounts(l.openCount() + l.doneToday(), l.openCount(), l.doneToday());
   }
 
   /** open 为真只要没结束的，为假只要结束了的。 */
@@ -113,7 +129,7 @@ class WorkOrderService {
     Page<Order> page = q.toPage(SORTABLE, "-createdAt");
     orders.selectPage(page, Wrappers.<Order>query().eq("assignee_id", Auth.user().id()).eq(status != null, "status", status)
         .in(Boolean.TRUE.equals(open), "status", OPEN).notIn(Boolean.FALSE.equals(open), "status", OPEN));
-    return PageResult.of(page, OrderView::new);
+    return views(page);
   }
 
   OrderDetail detail(long id) {
@@ -123,7 +139,9 @@ class WorkOrderService {
   }
 
   private OrderDetail detail(Order o) {
-    return new OrderDetail(o, logs.of(o.id).stream().map(LogView::of).toList(), files.of(OrderAccess.BIZ, o.id), allowed(o, Auth.user()));
+    OrderDetail d = new OrderDetail(o, logs.of(o.id).stream().map(LogView::of).toList(), files.of(OrderAccess.BIZ, o.id), allowed(o, Auth.user()));
+    if (o.eventId != null) d.with(events.triggers(List.of(o.eventId)).get(o.eventId));
+    return d;
   }
 
   private static List<Action> allowed(Order o, CurrentUser u) {
@@ -156,6 +174,12 @@ class WorkOrderService {
       DeviceBrief d = assets.device(q.deviceId());
       if (d == null) throw BizException.field("deviceId", "没有这台设备");
       book.at(o, d);
+    } else if (q.buildingId() != null) {
+      Place p = assets.place(q.buildingId(), q.floorId(), q.roomId());
+      if (p == null) throw BizException.field("buildingId", "楼栋、楼层、房间对不上，请重新选");
+      book.at(o, p);
+    } else if (q.outdoorPlace() != null && !q.outdoorPlace().isBlank()) {
+      book.at(o, Place.outdoor(q.outdoorPlace().strip()));
     }
     book.insert(o, o.content);
     LogTarget.set("工单", o.orderNo, o.title);
@@ -183,6 +207,7 @@ class WorkOrderService {
     if (u.id().equals(o.assigneeId)) throw BizException.field("assigneeId", "已经是" + u.realName() + "负责，请选别人");
     String reason = q.reason().strip();
     String from = o.assigneeNameSnapshot;
+    long before = o.assigneeId;
     o.assigneeId = u.id();
     o.assigneeNameSnapshot = u.realName();
     o.assigneeDeptSnapshot = u.departmentName();
@@ -190,7 +215,7 @@ class WorkOrderService {
     book.save(o);
     book.log(o, "改派", from + "改为" + u.realName() + "。" + reason, OffsetDateTime.now(), null);
     if (o.eventId != null) events.reassigned(o.eventId, u.id(), reason);
-    book.tellReassigned(o);
+    book.tellReassigned(o, before, reason);
     return detail(o);
   }
 

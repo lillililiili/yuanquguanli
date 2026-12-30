@@ -159,6 +159,9 @@ class DeviceTest extends ApiTestBase {
     assertThat(c.call("GET", "/devices/key", null).data().valueStream().filter(k -> k.get("id").asString().equals(id)).findFirst()
         .orElseThrow().get("abnormalCount").asInt()).isEqualTo(1);
 
+    int sum = c.call("GET", "/devices/stats/by-category", null).data().valueStream().mapToInt(x -> x.get("total").asInt()).sum();
+    assertThat(sum).isEqualTo(c.call("GET", "/devices/stats", null).data().get("total").asInt());
+
     // 别的设备用同一个地址不行；停用后地址让出来
     String other = create(c, body("DV-2")).get("id").asString();
     Map<String, Object> clash = Map.of("points", List.of(point("x", "x", "A2", null)));

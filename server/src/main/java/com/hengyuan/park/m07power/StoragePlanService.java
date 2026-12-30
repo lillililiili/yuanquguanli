@@ -126,9 +126,8 @@ class StoragePlanService {
     if (!q.startAt().isAfter(OffsetDateTime.now())) throw BizException.field("startAt", "开始时间要晚于现在");
     if (q.maxSocPct().compareTo(q.minSocPct()) <= 0) throw BizException.field("maxSocPct", "最高电量要大于最低电量");
     NodeRow node = power.node(q.nodeId(), NodeType.STORAGE);
-    if (node.ratedCapacityKva() != null && q.powerKw().compareTo(node.ratedCapacityKva()) > 0) {
-      throw BizException.field("powerKw", "不能超过额定 " + node.ratedCapacityKva().stripTrailingZeros().toPlainString() + " kW");
-    }
+    String wrong = overRated(node, q.powerKw());
+    if (wrong != null) throw BizException.field("powerKw", wrong);
     plans.queue();
     StoragePlan other = plans.overlap(q.nodeId(), q.startAt(), q.endAt());
     if (other != null) {
@@ -152,6 +151,13 @@ class StoragePlanService {
     return changed(p);
   }
 
+  /** 没登记最大功率就不能编计划，不然填多大都会下发。 */
+  private static String overRated(NodeRow storage, BigDecimal powerKw) {
+    BigDecimal max = storage.ratedCapacityKva();
+    if (max == null) return "这套储能还没登记最大功率，请找管理员在“基础资料”的接线图元件里填";
+    return powerKw.compareTo(max) > 0 ? "不能超过最大功率 " + max.stripTrailingZeros().toPlainString() + " kW" : null;
+  }
+
   @Transactional
   PlanView confirm(long id, String reason) {
     StoragePlan p = lock(id);
@@ -159,6 +165,8 @@ class StoragePlanService {
     if (!p.startAt.isAfter(OffsetDateTime.now())) {
       throw new BizException(ErrorCode.WRONG_STATUS, "开始时间已经过了，请重新建一个计划");
     }
+    String wrong = overRated(power.node(p.nodeId, NodeType.STORAGE), p.powerKw);
+    if (wrong != null) throw new BizException(ErrorCode.WRONG_STATUS, "计划功率 " + p.powerKw.stripTrailingZeros().toPlainString() + " kW，" + wrong);
     p.commandNo = send(p, "STORAGE_PLAN", Map.of("planNo", p.planNo, "mode", p.mode.name(), "powerKw", p.powerKw,
         "startAt", p.startAt.toString(), "endAt", p.endAt.toString(), "minSocPct", p.minSocPct, "maxSocPct", p.maxSocPct),
         blank(reason) ? "执行充放电计划 " + p.planNo : reason.strip());

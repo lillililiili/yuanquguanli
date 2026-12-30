@@ -26,7 +26,7 @@ export default function RegisterEvent({ onClose, onSaved }) {
         <div className="ev-two">
           <Pick label="类别" required error={fields.category} value={form.category} onChange={edit('category')} items={CATEGORIES} />
           <Pick label="等级" required error={fields.level} value={form.level} onChange={edit('level')} items={LEVELS} />
-          <PlacePicker value={form} onChange={(p) => setForm({ ...form, ...p })} fields={fields} required={['buildingId']} />
+          <PlacePicker value={form} onChange={(p) => setForm({ ...form, ...p })} fields={fields} required={['buildingId']} outdoor />
         </div>
         {error && <div className="form-error" role="alert">{error.message}</div>}
         <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>

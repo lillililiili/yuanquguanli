@@ -24,9 +24,11 @@ public class FileController {
     this.files = files;
   }
 
-  public record FileView(Long id, String fileName, String mimeType, long sizeBytes, String url, OffsetDateTime takenAt) {
+  public record FileView(Long id, String fileName, String mimeType, long sizeBytes, String url, OffsetDateTime takenAt,
+      OffsetDateTime attachedAt) {
     public static FileView of(FileEntity f) {
-      return new FileView(f.id, f.fileName, f.mimeType, f.sizeBytes, "/api/v1/files/" + f.id, f.takenAt);
+      return new FileView(f.id, f.fileName, f.mimeType, f.sizeBytes, "/api/v1/files/" + f.id, f.takenAt,
+          f.bizId == null ? null : f.updatedAt);
     }
   }
 

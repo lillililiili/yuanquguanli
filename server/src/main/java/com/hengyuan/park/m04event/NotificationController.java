@@ -31,8 +31,8 @@ class NotificationController {
   record NotificationView(Long id, String title, String content, String bizType, Long bizId, OffsetDateTime createdAt,
       OffsetDateTime readAt) {}
 
-  /** ids 不传就是全部标成已读。 */
-  record ReadRequest(@Size(min = 1, max = 100, message = "一次 1 到 100 条") List<Long> ids) {}
+  /** 都不传就是全部标成已读。传 bizType 和 bizId 是把这张单据的通知都标成已读，打开单据时用。 */
+  record ReadRequest(@Size(min = 1, max = 100, message = "一次 1 到 100 条") List<Long> ids, String bizType, Long bizId) {}
 
   record Unread(long unreadCount) {}
 
@@ -49,7 +49,8 @@ class NotificationController {
   ApiResponse<Unread> read(@Valid @RequestBody ReadRequest q) {
     long me = Auth.user().id();
     mapper.update(Wrappers.<Notification>update().set("read_at", OffsetDateTime.now()).set("updated_at", OffsetDateTime.now())
-        .eq("receiver_id", me).isNull("read_at").in(q.ids() != null, "id", q.ids()));
+        .eq("receiver_id", me).isNull("read_at").in(q.ids() != null, "id", q.ids())
+        .eq(q.bizType() != null, "biz_type", q.bizType()).eq(q.bizId() != null, "biz_id", q.bizId()));
     return ApiResponse.ok(new Unread(mapper.selectCount(Wrappers.<Notification>query().eq("receiver_id", me)
         .eq("channel", "IN_APP").isNull("read_at"))));
   }

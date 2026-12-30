@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { getSettings, saveSettings, userOptions } from '../../api/system'
 import { toast } from '../../bus'
-import { Card, ErrorBox, Field, Loading, useSubmit } from '../../components/base'
+import { Card, ErrorBox, Field, Loading, useLeaveGuard, useSubmit } from '../../components/base'
 import './settings.css'
 
 export const meta = { page: 'system', tab: 'settings', name: '系统设置', order: 60, need: 'system:manage' }
@@ -33,6 +33,7 @@ export default function Settings() {
   const edit = (k) => (e) => setForm({ ...form, [k]: e.target.value })
   const setReceivers = (level, ids) => setForm({ ...form, notifyReceivers: { ...form.notifyReceivers, [level]: ids } })
   const dirty = JSON.stringify(form) !== JSON.stringify(saved)
+  useLeaveGuard(dirty)
 
   return (
     <div className="page">

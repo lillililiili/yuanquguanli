@@ -145,7 +145,7 @@ test('筛选、翻页、刷新不丢，新事件自动出现，断网能重试',
   expect(errors).toEqual([])
 })
 
-test('别人先改了会提示并换成最新的；领导只能看；没权限的打不开', async ({ page, browser }) => {
+test('别人先改了会提示，填的不丢，点了才换成最新的；领导只能看；没权限的打不开', async ({ page, browser }) => {
   const errors = watch(page, [api(409)])
   addEvent('门禁离线', { category: 'ACCESS' })
   await enter(page, 'dispatcher')
@@ -160,6 +160,8 @@ test('别人先改了会提示并换成最新的；领导只能看；没权限�
   sql(`UPDATE events SET version = version + 1, status = 'PENDING_NOTIFY' WHERE title = '门禁离线'`)
   await page.getByRole('button', { name: '保存研判' }).click()
   await expect(page.getByText('别人刚改过，请刷新')).toBeVisible()
+  await expect(page.getByLabel(/^结论/)).toHaveValue('看一下') // 填的还在，点了才换
+  await page.getByRole('button', { name: '看最新的' }).click()
   await expect(page.locator('.ev-head')).toContainText('待通知')
   expect(errors).toEqual([])
 
@@ -190,7 +192,7 @@ test('登记事件：选到设备，连点两下只有一条，刷新还在', as
   await box.getByLabel(/^事件名称/).fill('变压器异响')
   await box.getByLabel(/^类别/).selectOption('设备')
   await box.getByLabel(/^等级/).selectOption('重要')
-  await box.getByLabel(/^楼栋/).selectOption('1号配电房')
+  await box.getByLabel(/^位置/).selectOption('1号配电房')
   await box.getByLabel('楼层').selectOption('1F')
   await box.getByLabel('房间').selectOption('TR 变压器室')
   await box.getByLabel(/^设备/).selectOption('2#干式变压器（P1-TRANSFORMER-002）')
@@ -303,3 +305,30 @@ test('识别抓拍图：显示框，点开看大图；没有图不显示', async
   await enter(other, 'maintainer', '/#/events/pending/' + id('储能站攀爬翻越'))
   await look(other)
 })
+
+for (const [name, cut, back] of [
+  ['断网', (c) => c.setOffline(true), (c) => c.setOffline(false)],
+  ['服务器出错', (c) => c.route('**/api/v1/events/*', (r) => r.fulfill({ status: 500, json: { code: 50001, message: '系统出错，请重试' } })), (c) => c.unroute('**/api/v1/events/*')],
+  ['登录过期', (c) => c.clearCookies(), async (c, page) => {
+    await expect(page.locator('#login-error')).toHaveText('登录已过期，请重新登录')
+    await login(page, 'dispatcher', DEV_PASSWORD)
+    await expect(page.getByLabel('账号', { exact: true })).toBeHidden()
+  }],
+]) {
+  test(`研判填到一半${name}一分多钟，恢复后填的还在`, async ({ page, context }) => {
+    addEvent('变压器室温度过高')
+    await page.clock.install()
+    await enter(page, 'dispatcher')
+    await page.getByLabel(/^结论/).fill('填了一半')
+    await cut(context)
+    await page.clock.runFor(65_000)
+    await page.waitForTimeout(1000) // 等那次失败回来
+    await back(context, page)
+    await page.clock.runFor(20_000)
+    await page.waitForTimeout(1000)
+    await expect(page.getByLabel(/^结论/)).toHaveValue('填了一半')
+    await page.getByRole('radio', { name: '低' }).check()
+    await page.getByRole('button', { name: '保存研判' }).click()
+    await expect(page.locator('.ev-head')).toContainText('待通知')
+  })
+}

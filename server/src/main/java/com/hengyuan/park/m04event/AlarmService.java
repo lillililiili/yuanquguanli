@@ -3,6 +3,7 @@ package com.hengyuan.park.m04event;
 import com.hengyuan.park.common.auth.Tokens;
 import com.hengyuan.park.common.contract.AlarmReporter;
 import com.hengyuan.park.common.contract.AssetDirectory;
+import com.hengyuan.park.common.contract.AssetDirectory.Place;
 import com.hengyuan.park.m04event.Enums.*;
 import com.hengyuan.park.m04event.EventService.NewEvent;
 import com.hengyuan.park.m04event.Tables.*;
@@ -48,7 +49,7 @@ class AlarmService implements AlarmReporter {
     Event e = events.lockOpen(dedupKey);
     if (e == null) {
       e = service.insert(new NewEvent(s.title(), Category.valueOf(s.category()), level, source, dedupKey,
-          s.deviceId() == null ? null : assets.device(s.deviceId()), null, s.value(), s.threshold(), s.unit(),
+          s.deviceId() == null ? null : assets.device(s.deviceId()), s.outdoor() == null ? null : Place.outdoor(s.outdoor()), s.value(), s.threshold(), s.unit(),
           rule == null ? null : rule.version, s.occurredAt(), s.content(), null));
     } else {
       boolean worse = level.compareTo(e.level) < 0;
@@ -64,13 +65,27 @@ class AlarmService implements AlarmReporter {
   }
 
   @Override
+  public OffsetDateTime archivedAt(String source, String signalNo) {
+    return signals.archivedAt(source, signalNo);
+  }
+
+  @Override
   @Transactional
   public void recovered(String source, String signalNo, OffsetDateTime recoveredAt) {
+    close(source, signalNo, recoveredAt, "告警恢复", null);
+  }
+
+  @Transactional
+  void ruleMoved(String signalNo, OffsetDateTime at) {
+    close(BY_RULE, signalNo, at, "不再判断", "告警规则换了测点或设备");
+  }
+
+  private void close(String source, String signalNo, OffsetDateTime recoveredAt, String action, String why) {
     if (signals.recover(source, signalNo, recoveredAt) == 0) return;
     Long id = signals.eventId(source, signalNo);
     Event e = id == null ? null : events.lock(id);
     if (e == null || e.status == Status.ARCHIVED || signals.active(id) > 0) return;
-    service.record(e, e.status, "告警恢复", null, recoveredAt);
+    service.record(e, e.status, action, why, recoveredAt);
     service.publish("updated", e);
   }
 }

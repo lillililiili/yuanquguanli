@@ -54,7 +54,7 @@ export default function Plans() {
         </FilterBar>
         <DataTable list={list} columns={columns} empty={list.query.keyword ? '没有找到' : '还没有保养计划'} />
       </Card>
-      {dialog?.type === 'edit' && <EditPlan row={dialog.row} team={team} onClose={close} onSaved={() => done('已保存')} />}
+      {dialog?.type === 'edit' && <EditPlan row={dialog.row} team={team} onClose={close} onSaved={(p) => done(p.dispatchedOrderNo ? `已保存，计划到期了，已派出工单 ${p.dispatchedOrderNo}` : '已保存')} />}
       {dialog?.type === 'delete' && (
         <Confirm title={`删除“${dialog.row.name}”`} okText="删除" danger onClose={close}
           onOk={async () => {
@@ -81,8 +81,7 @@ function EditPlan({ row, team, onClose, onSaved }) {
       ...form, cycleDays: form.cycleDays || null, nextDueOn: form.nextDueOn || null,
       defaultAssigneeId: form.defaultAssigneeId || null, deviceId: place.deviceId || null,
     }
-    await savePlan(row.id, body, keyFor(body))
-    onSaved()
+    onSaved(await savePlan(row.id, body, keyFor(body)))
   })
   const edit = (k) => (e) => setForm({ ...form, [k]: e.target.value })
   const swap = () => {

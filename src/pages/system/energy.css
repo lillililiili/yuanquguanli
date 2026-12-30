@@ -3,6 +3,7 @@
 .ep-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 2px; border-bottom: 1px solid var(--line2); font-size: 13px; }
 .ep-row span { color: var(--t2); }
 .ep-row em { margin-left: 10px; font-style: normal; color: var(--t3); }
-.ep-row b { white-space: nowrap; }
+.ep-row b { margin-left: auto; white-space: nowrap; }
+.ep-row.off b { color: var(--t3); text-decoration: line-through; font-weight: 400; }
 .ep-form { display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; }
 .ep-hint { margin: 0 0 12px; font-size: 12.5px; }

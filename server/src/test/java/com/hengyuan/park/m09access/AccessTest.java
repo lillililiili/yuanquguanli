@@ -304,10 +304,12 @@ class AccessTest extends ApiTestBase {
     assertThat(b.get("statusText").asString()).isEqualTo("已离园");
     assertThat(b.get("permitStatusText").asString()).isEqualTo("已收回");
     assertThat(b.get("vehicleInPark").asBoolean()).isTrue();
+    assertThat(b.get("vehicleStatusText").asString()).isEqualTo("在场");
     assertThat(space("B-001")).isEqualTo("OCCUPIED"); // 人走了车还在
     car("OUT", "鲁A12345", null, t.plusMinutes(2));
     assertThat(space("B-001")).isEqualTo("FREE");
     assertThat(booking(id).get("parkingStatusText").asString()).isEqualTo("已释放");
+    assertThat(booking(id).get("vehicleStatusText").asString()).isEqualTo("已出场");
     JsonNode r = boss.call("GET", "/access/records?bookingId=" + id, null).data();
     assertThat(r.get("total").asInt()).isEqualTo(4);
     assertThat(r.at("/items/0/spaceNo").asString()).isEqualTo("B-001");

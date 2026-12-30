@@ -1,10 +1,12 @@
 // P06 事件待处理
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { countEvents, listEvents } from '../../api/event'
+import { countEvents, listEvents, readAbout } from '../../api/event'
 import { subscribe } from '../../api/push'
 import { go, toast } from '../../bus'
 import { Card, Empty, ErrorBox, KeywordBox, Loading, Pager, useList } from '../../components/base'
+import { dateTime } from '../../format'
 import { can, useSession } from '../../session'
+import Icon from '../../components/Icon'
 import EventDetail from './EventDetail'
 import RegisterEvent from './RegisterEvent'
 import { CATEGORIES, EventRow, OPEN_STAGES } from './parts'
@@ -12,11 +14,13 @@ import './events.css'
 
 export const meta = { page: 'events', tab: 'pending', name: '待处理', order: 10, need: 'event:view' }
 
-const loadOpen = (q, signal) => listEvents({ ...q, scope: 'OPEN' }, signal)
+/** 带 day 时看那一天的全部事件，归档了的也算；平时只看没归档的 */
+const range = (day) => (day ? { startAt: day + 'T00:00:00+08:00', endAt: dateTime(Date.parse(day + 'T00:00:00+08:00') + 86400000).slice(0, 10) + 'T00:00:00+08:00' } : { scope: 'OPEN' })
+const loadOpen = ({ day, ...q }, signal) => listEvents({ ...q, ...range(day) }, signal)
 
 export default function Pending({ params }) {
   const list = useList(loadOpen, { pageSize: '10' })
-  const { keyword, category, status } = list.query
+  const { keyword, category, status, day } = list.query
   const [counts, setCounts] = useState(null)
   const [turn, setTurn] = useState(0)
   const [adding, setAdding] = useState(false)
@@ -24,9 +28,9 @@ export default function Pending({ params }) {
 
   useEffect(() => {
     const abort = new AbortController()
-    countEvents({ scope: 'OPEN', keyword, category }, abort.signal).then(setCounts, () => abort.signal.aborted || setCounts(null))
+    countEvents({ ...range(day), keyword, category }, abort.signal).then(setCounts, () => abort.signal.aborted || setCounts(null))
     return () => abort.abort()
-  }, [keyword, category, turn])
+  }, [keyword, category, day, turn])
 
   const refresh = useCallback(() => {
     list.reload()
@@ -54,14 +58,21 @@ export default function Pending({ params }) {
     if (!first && top) setFirst(top)
   }, [first, top])
   const id = params[0] || first
-  const stages = OPEN_STAGES.filter(([code]) => counts?.byStatus[code] || code === status)
+  const stages = [...OPEN_STAGES, ['ARCHIVED', '已归档']].filter(([code]) => counts?.byStatus[code] || code === status)
+  useEffect(() => {
+    if (params[0]) readAbout('event', params[0])
+  }, [params[0]])
   const toggle = (name, value) => list.setFilter({ [name]: list.query[name] === value ? '' : value })
 
   return (
-    <div className="page ev-board">
+    <div className={'page ev-board' + (params[0] ? ' ev-opened' : '')}>
       <div className="ev-queue">
         <div className="card ev-list">
           <div className="ev-filters">
+            {day && (
+              <div className="row ev-day"><b className="grow num">{day} 的全部事件</b>
+                <button className="link-btn" onClick={() => list.setFilter({ day: '', status: '' })}>只看待处理</button></div>
+            )}
             {stages.length > 0 && (
               <div className="ev-stages" aria-label="各环节事件数">
                 {stages.map(([code, name]) => (
@@ -96,7 +107,8 @@ export default function Pending({ params }) {
           {list.total > 0 && <div style={{ padding: '0 12px 10px' }}><Pager pg={list.pager} compact /></div>}
         </div>
       </div>
-      <div style={{ minWidth: 0 }}>
+      <div className="ev-main">
+        <button className="btn ev-back" onClick={() => go('#/events/pending?' + (location.hash.split('?')[1] || ''))}><Icon name="ChevronLeft" />全部事件</button>
         {id ? <EventDetail key={id} id={id} onChanged={refresh} /> : <Card title="事件详情"><Empty text="没有选中的事件" /></Card>}
       </div>
       {adding && (

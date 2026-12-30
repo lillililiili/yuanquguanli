@@ -13,6 +13,7 @@ import com.hengyuan.park.m09access.AccessMapper.BookingFilter;
 import com.hengyuan.park.m09access.Codes.BookingStatus;
 import com.hengyuan.park.m09access.Codes.ParkingStatus;
 import com.hengyuan.park.m09access.Codes.PermitStatus;
+import com.hengyuan.park.m09access.Codes.VehicleStatus;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -47,7 +48,7 @@ class BookingController {
   record BookingView(Long id, String bookingNo, String visitorName, String visitorPhoneMasked, String company, Long hostUserId,
       String hostName, String reason, String plateNo, OffsetDateTime visitStart, OffsetDateTime visitEnd, BookingStatus status,
       String rejectReason, PermitStatus permitStatus, ParkingStatus parkingStatus, String spaceNo, OffsetDateTime arrivedAt,
-      OffsetDateTime leftAt, boolean vehicleInPark, List<String> allowedActions, String qrCodeUrl) {}
+      OffsetDateTime leftAt, boolean vehicleInPark, VehicleStatus vehicleStatus, List<String> allowedActions, String qrCodeUrl) {}
 
   record Host(Long id, String name, String departmentName) {}
 
@@ -92,6 +93,7 @@ class BookingController {
         new Column<>("受访人", 12, BookingView::hostName),
         new Column<>("事由", 30, BookingView::reason),
         new Column<>("车牌", 14, BookingView::plateNo),
+        new Column<>("车辆状态", 10, BookingView::vehicleStatus),
         new Column<>("状态", 10, BookingView::status),
         new Column<>("拒绝原因", 24, BookingView::rejectReason),
         new Column<>("临时权限", 10, BookingView::permitStatus),

@@ -19,6 +19,9 @@
 .fl-views { margin-left: auto; }
 .fl-views button { height: 30px; font-size: var(--fl-txt); white-space: nowrap; }
 .fl-views button.on { color: #007b6d; }
+.fl-quiet { display: flex; align-items: center; gap: 8px; flex: none; padding: 9px 16px; border: 1px solid #cdebe5; border-radius: 9px; background: #eefaf6; color: #007b6d; font-weight: 600; }
+.fl-quiet.bad { border-color: #f4dfb8; background: #fff6e4; color: #93541c; }
+.fl-quiet span { margin-left: auto; color: #48665f; font-weight: 400; }
 .fl-filter { min-height: clamp(48px, 4vw, 76px); gap: clamp(14px, 1.58vw, 32px); flex: none; }
 .fl-filter button { padding: 0; background: transparent; color: var(--fl-sub); display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 1em; border: 0; height: 30px; }
 .fl-filter span { font-family: var(--num); font-size: 0.9em; color: #8394a1; }

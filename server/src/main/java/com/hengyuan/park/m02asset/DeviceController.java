@@ -13,6 +13,7 @@ import com.hengyuan.park.common.log.LogAction;
 import com.hengyuan.park.m02asset.AssetCodes.DeviceCategory;
 import com.hengyuan.park.m02asset.AssetCodes.DisplayStatus;
 import com.hengyuan.park.m02asset.DeviceImport.ImportResult;
+import com.hengyuan.park.m02asset.DeviceMapper.CategoryStats;
 import com.hengyuan.park.m02asset.DeviceMapper.DeviceRow;
 import com.hengyuan.park.m02asset.DeviceMapper.Filter;
 import com.hengyuan.park.m02asset.DeviceMapper.KeyDevice;
@@ -103,6 +104,12 @@ class DeviceController {
   @GetMapping("/stats")
   ApiResponse<Stats> stats() {
     return ApiResponse.ok(service.stats());
+  }
+
+  /** 每种设备各有多少台。 */
+  @GetMapping("/stats/by-category")
+  ApiResponse<List<CategoryStats>> statsByCategory() {
+    return ApiResponse.ok(service.statsByCategory());
   }
 
   /** 设备类型下拉框。 */

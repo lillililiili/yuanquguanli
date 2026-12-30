@@ -49,10 +49,10 @@ class PowerService {
 
   record Topology(List<NodeView> nodes, List<LinkRow> links) {}
 
-  /** missingReason：没有数时说明为什么，有数时是 null。 */
+  /** missingReason：没有数时说明为什么，有数时是 null。alarmMetrics：按报警规则正在超限的量。 */
   record Realtime(Long nodeId, SwitchState switchState, BigDecimal voltageKv, BigDecimal currentA, BigDecimal powerKw,
       BigDecimal apparentKva, BigDecimal loadRatePct, BigDecimal oilTempC, BigDecimal socPct, OffsetDateTime collectedAt,
-      DataQuality quality, String missingReason) {}
+      DataQuality quality, String missingReason, List<Metric> alarmMetrics) {}
 
   record Items<T>(List<T> items) {}
 
@@ -74,11 +74,12 @@ class PowerService {
   Items<Realtime> realtime() {
     OffsetDateTime since = OffsetDateTime.now().minus(FRESH);
     Map<Long, List<MapRow>> maps = nodes.maps().stream().collect(Collectors.groupingBy(MapRow::nodeId));
+    List<Long> alarms = nodes.alarmPoints();
     return new Items<>(nodes.nodes().stream().filter(n -> n.type() != NodeType.BUS)
-        .map(n -> realtime(n, maps.getOrDefault(n.id(), List.of()), since)).toList());
+        .map(n -> realtime(n, maps.getOrDefault(n.id(), List.of()), since, alarms)).toList());
   }
 
-  private static Realtime realtime(NodeRow n, List<MapRow> maps, OffsetDateTime since) {
+  private static Realtime realtime(NodeRow n, List<MapRow> maps, OffsetDateTime since, List<Long> alarms) {
     Map<Metric, BigDecimal> v = new EnumMap<>(Metric.class);
     List<DataQuality> qualities = new ArrayList<>();
     SwitchState state = n.type() == NodeType.BREAKER ? SwitchState.UNKNOWN : null;
@@ -104,7 +105,7 @@ class PowerService {
     return new Realtime(n.id(), state, v.get(Metric.VOLTAGE_KV), v.get(Metric.CURRENT_A), v.get(Metric.POWER_KW), kva,
         rate, v.get(Metric.OIL_TEMP_C), v.get(Metric.SOC_PCT),
         maps.stream().map(MapRow::lastCollectedAt).filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null),
-        q, why);
+        q, why, maps.stream().filter(m -> alarms.contains(m.pointId())).map(MapRow::metric).toList());
   }
 
   private static boolean fresh(MapRow m, OffsetDateTime since) {

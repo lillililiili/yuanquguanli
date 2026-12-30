@@ -2,9 +2,14 @@ package com.hengyuan.park.m03iot;
 
 import com.hengyuan.park.common.api.ApiResponse;
 import com.hengyuan.park.common.api.BizException;
+import com.hengyuan.park.common.api.ErrorCode;
+import com.hengyuan.park.common.api.PageResult;
+import com.hengyuan.park.common.auth.Auth;
 import com.hengyuan.park.common.auth.Permission;
 import com.hengyuan.park.common.auth.RequirePermission;
 import com.hengyuan.park.common.contract.DeviceControl;
+import com.hengyuan.park.common.export.ExcelExporter;
+import com.hengyuan.park.common.export.ExcelExporter.Column;
 import com.hengyuan.park.common.idem.Idempotent;
 import com.hengyuan.park.common.log.LogAction;
 import com.hengyuan.park.common.log.LogTarget;
@@ -12,12 +17,15 @@ import com.hengyuan.park.m03iot.Codes.DisplayStatus;
 import com.hengyuan.park.m03iot.Codes.Quality;
 import com.hengyuan.park.m03iot.CommandService.CommandView;
 import com.hengyuan.park.m03iot.IotMapper.Bucket;
+import com.hengyuan.park.m03iot.IotMapper.HourRow;
 import com.hengyuan.park.m03iot.IotMapper.LatestPoint;
 import com.hengyuan.park.m03iot.IotMapper.State;
 import com.hengyuan.park.m03iot.IotMapper.SubsystemView;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -55,6 +63,26 @@ class IotController {
     State s = mapper.state(id);
     return ApiResponse.ok(new LatestView(s == null ? DisplayStatus.UNKNOWN : s.displayStatus(),
         s == null ? null : s.lastCollectedAt(), mapper.latest(id)));
+  }
+
+  @RequirePermission(Permission.DATA_EXPORT)
+  @LogAction(module = "M03", value = "导出设备读数")
+  @GetMapping("/devices/{id}/readings/export")
+  void export(@PathVariable long id, HttpServletResponse res) throws IOException {
+    if (!Auth.user().can(Permission.OPS_VIEW) && !Auth.user().can(Permission.TWIN_VIEW)) throw new BizException(ErrorCode.FORBIDDEN);
+    IotMapper.Target d = mapper.target(id);
+    if (d == null) throw BizException.notFound();
+    LogTarget.set("设备", d.assetNo(), "最近 24 小时");
+    List<HourRow> rows = mapper.dayHours(id);
+    ExcelExporter.write(res, "设备读数 " + d.assetNo(), List.of(
+        new Column<>("测点", 20, HourRow::name),
+        new Column<>("时间", 22, HourRow::time),
+        new Column<>("平均", 12, HourRow::avg),
+        new Column<>("最低", 12, HourRow::min),
+        new Column<>("最高", 12, HourRow::max),
+        new Column<>("单位", 10, HourRow::unit),
+        new Column<>("数据质量", 14, HourRow::quality)),
+        p -> new PageResult<>(rows, rows.size(), 1, rows.size()));
   }
 
   /** 没数据的时段也返回一条，值是空的，曲线在那里断开。 */

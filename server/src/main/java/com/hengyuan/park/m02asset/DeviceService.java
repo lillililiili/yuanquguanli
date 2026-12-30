@@ -13,6 +13,7 @@ import com.hengyuan.park.m02asset.AssetCodes.DeviceCategory;
 import com.hengyuan.park.m02asset.AssetCodes.DisplayStatus;
 import com.hengyuan.park.m02asset.DeviceController.PointRequest;
 import com.hengyuan.park.m02asset.DeviceController.SaveRequest;
+import com.hengyuan.park.m02asset.DeviceMapper.CategoryStats;
 import com.hengyuan.park.m02asset.DeviceMapper.Device;
 import com.hengyuan.park.m02asset.DeviceMapper.DeviceRow;
 import com.hengyuan.park.m02asset.DeviceMapper.Filter;
@@ -61,6 +62,10 @@ class DeviceService {
 
   PageResult<DeviceRow> list(Filter filter, PageQuery q) {
     return PageResult.of(mapper.page(q.toPage(SORTABLE, "assetNo"), filter), r -> r);
+  }
+
+  List<CategoryStats> statsByCategory() {
+    return mapper.statsByCategory();
   }
 
   Stats stats() {

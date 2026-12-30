@@ -39,3 +39,9 @@
   .mo-item { min-height: 64px; }
   .route-mobile .inp { font-size: 16px; } /* 小于 16 像素时，苹果手机点输入框会自动放大页面 */
 }
+.mo-counts { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 0 12px; padding: 10px 0; border-radius: 8px; background: #f3f9f8; text-align: center; }
+.mo-counts dd { margin: 0; font-size: 22px; font-weight: 700; }
+.mo-counts dt { margin-top: 2px; color: var(--t3); font-size: 12px; }
+.mo-alarm { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: var(--orange-bg); font-size: 14px; }
+.mo-alarm[data-level=URGENT] { background: #fdeeee; }
+.mo-alarm b { font-size: 18px; }

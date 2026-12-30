@@ -58,6 +58,7 @@ button.tw-event:hover { background: var(--sg-50); }
 .tw-points :is(small, span) { color: var(--t3); font-size: 12px; font-weight: 400; }
 .tw-points em { margin-left: 6px; color: #c56013; font-style: normal; }
 .tw-time { margin: 8px 0 0; font-size: 12px; }
+.tw-export { margin-top: 8px; }
 .tw-controls { flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .tw-controls .inp { width: auto; height: 30px; padding-block: 0; }
 .tw-controls [type='range'] { flex: 1; min-width: 60px; accent-color: #0a8f80; }
@@ -66,3 +67,5 @@ button.tw-event:hover { background: var(--sg-50); }
 .tw-picture { flex: none; }
 .tw-picture .sec-feed { aspect-ratio: 16 / 9; }
 @media (max-width: 1100px) { .tw-park, .tw-two, .tw-page .floor-overview { grid-template-columns: minmax(0, 1fr); } .tw-page { height: auto; } .tw-floor .fl-main { min-height: 600px; } }
+.tw-reasons { flex-wrap: wrap; gap: 6px; }
+.tw-reasons .tag { cursor: pointer; font-size: 13px; }

@@ -1,10 +1,10 @@
 // 页头消息铃铛：自己的站内通知
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Icon from '../../components/Icon'
-import { Empty, ErrorBox, Loading } from '../../components/base'
+import { DetailModal, Empty, ErrorBox, Loading, Pager } from '../../components/base'
 import { listNotifications, readNotifications } from '../../api/event'
 import { subscribe } from '../../api/push'
-import { go, toast } from '../../bus'
+import { go, toast, ui } from '../../bus'
 import { dateTime } from '../../format'
 import { useSession } from '../../session'
 import './bell.css'
@@ -21,6 +21,7 @@ export default function BellTool() {
 function Bell() {
   const [unread, setUnread] = useState(0)
   const [open, setOpen] = useState(false)
+  const [all, setAll] = useState(false)
   const [list, setList] = useState({ items: null, error: null })
   const box = useRef(null)
   const latest = useRef(0)
@@ -28,10 +29,10 @@ function Bell() {
   const load = useCallback(async () => {
     const mine = ++latest.current
     try {
-      const [fresh, all] = await Promise.all([listNotifications({ unread: true, pageSize: 1 }), open ? listNotifications({ pageSize: 20 }) : null])
+      const [fresh, recent] = await Promise.all([listNotifications({ unread: true, pageSize: 1 }), open ? listNotifications({ pageSize: 20 }) : null])
       if (mine !== latest.current) return
       setUnread(fresh.total)
-      if (all) setList({ items: all.items, error: null })
+      if (recent) setList({ items: recent.items, error: null })
     } catch (error) {
       if (mine === latest.current) setList((l) => ({ ...l, error }))
     }
@@ -39,8 +40,10 @@ function Bell() {
   useEffect(() => {
     load()
     const stop = subscribe('notification', load, load)
+    const off = ui.on('unread', setUnread)
     return () => {
       latest.current++
+      off()
       stop()
     }
   }, [load])
@@ -67,6 +70,7 @@ function Bell() {
   const visit = (n) => {
     if (!n.readAt) read([n.id])
     setOpen(false)
+    setAll(false)
     const path = PATH[n.bizType]?.(n.bizId)
     if (path) go(path)
   }
@@ -82,17 +86,47 @@ function Bell() {
           <div className="bell-list">
             {list.error ? <ErrorBox error={list.error} onRetry={load} /> : (
               <Loading on={!list.items} style={{ minHeight: 80 }}>
-                {list.items?.map((n) => (
-                  <button key={n.id} className={'bell-item' + (n.readAt ? '' : ' new')} onClick={() => visit(n)}>
-                    <b>{n.title}</b><span>{n.content}</span><time className="num">{dateTime(n.createdAt).slice(5, 16)}</time>
-                  </button>
-                ))}
+                {list.items?.map((n) => <Item key={n.id} n={n} onClick={() => visit(n)} />)}
                 {list.items && !list.items.length && <Empty text="还没有消息" />}
               </Loading>
             )}
           </div>
+          <button className="link-btn bell-all" onClick={() => {
+            setOpen(false)
+            setAll(true)
+          }}>看全部</button>
         </div>
       )}
+      {all && <All unread={unread} onVisit={visit} onClose={() => setAll(false)} />}
     </div>
+  )
+}
+
+const Item = ({ n, onClick }) => (
+  <button className={'bell-item' + (n.readAt ? '' : ' new')} onClick={onClick}>
+    <b>{n.title}</b><span>{n.content}</span><time className="num">{dateTime(n.createdAt).slice(5, 16)}</time>
+  </button>
+)
+
+/** 全部消息，翻页看 */
+function All({ unread, onVisit, onClose }) {
+  const [page, setPage] = useState(1)
+  const [d, setData] = useState(null)
+  const [error, setError] = useState(null)
+  const load = useCallback(() => {
+    setError(null)
+    listNotifications({ page, pageSize: 20 }).then(setData, setError)
+  }, [page])
+  useEffect(load, [load, unread])
+  return (
+    <DetailModal title="全部消息" icon="Bell" onClose={onClose}>
+      {error ? <ErrorBox error={error} onRetry={load} /> : (
+        <Loading on={!d} style={{ minHeight: 160 }}>
+          {d?.items.map((n) => <Item key={n.id} n={n} onClick={() => onVisit(n)} />)}
+          {d && !d.items.length && <Empty text="还没有消息" />}
+          {d?.total > 20 && <Pager compact pg={{ page, size: 20, total: d.total, pages: Math.ceil(d.total / 20), setPage }} />}
+        </Loading>
+      )}
+    </DetailModal>
   )
 }

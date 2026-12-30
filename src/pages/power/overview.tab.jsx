@@ -86,7 +86,8 @@ export default function Power() {
             <div><span>光伏占负荷</span><b className="num pv">
               {withUnit(sum?.loadKw > 0 && sum.pvKw != null ? (sum.pvKw / sum.loadKw) * 100 : null, 1, '%')}</b></div>
           </div>
-          <StoragePlans list={plans} storages={nodes.filter((n) => n.type === 'STORAGE')} control={can(permissions, 'device:control')} />
+          <StoragePlans list={plans} storages={nodes.filter((n) => n.type === 'STORAGE')} control={can(permissions, 'device:control')}
+            onDay={setPlanDate} />
         </Card>
       </div>
       <div className="pw-bottom">

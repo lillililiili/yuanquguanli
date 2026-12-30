@@ -5,6 +5,12 @@ const BASE = '/api/v1'
 const TIMEOUT = 20_000
 let csrfToken = null
 
+/** 登录过期后，重新登录前别的请求都不发 */
+let expired = false
+export function setExpired(on) {
+  expired = on
+}
+
 export function setCsrfToken(token) {
   csrfToken = token
 }
@@ -38,22 +44,29 @@ function query(params) {
   return s ? '?' + s : ''
 }
 
+/** 重新登录后，这句还留在原来的表单里 */
+const AGAIN = '登录过期，刚才没成功，请重试'
+
 async function send(method, path, { params, body, form, key, signal, limit } = {}) {
+  if (expired && path !== '/auth/login') throw new ApiError(AGAIN, { code: LOGIN_EXPIRED, http: 401 })
   const headers = { Accept: 'application/json' }
   if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken
   if (key) headers['Idempotency-Key'] = key
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const timeout = AbortSignal.timeout(limit || (form ? 120_000 : TIMEOUT))
   try {
-    return await fetch(BASE + path + query(params), {
+    const res = await fetch(BASE + path + query(params), {
       method,
       headers,
       body: form || (body === undefined ? undefined : JSON.stringify(body)),
       credentials: 'same-origin',
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     })
+    ui.emit('network', res.status !== 502 && res.status !== 504)
+    return res
   } catch (e) {
     if (signal?.aborted) throw e // 页面自己取消的，不算出错
+    if (!timeout.aborted) ui.emit('network', false)
     throw new ApiError(timeout.aborted ? '等太久没有响应，请重试' : '连不上服务器，请检查网络后重试')
   }
 }
@@ -67,7 +80,10 @@ async function unwrap(res) {
   }
   if (json.code === 0) return json.data
   const err = new ApiError(json.message || '系统出错，请重试', { ...json, http: res.status })
-  if (err.code === LOGIN_EXPIRED) ui.emit('login-expired')
+  if (err.code === LOGIN_EXPIRED) {
+    err.message = AGAIN
+    ui.emit('login-expired')
+  }
   if (err.code === MUST_CHANGE_PASSWORD) ui.emit('must-change-password')
   throw err
 }

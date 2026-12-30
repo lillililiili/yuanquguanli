@@ -18,6 +18,10 @@ const Label = ({ x, y, children, size = 11.5, color = '#4d5f5d', bold, anchor = 
   <text x={x} y={y} fontSize={size} fill={color} fontWeight={bold ? 700 : 400} textAnchor={anchor}>{children}</text>
 )
 
+/** 正在按报警规则超限的量标红，例：油温 */
+const Over = ({ live, metric, children }) =>
+  live?.alarmMetrics.includes(metric) ? <tspan fill="#d92d32" fontWeight="700">{children}</tspan> : children
+
 /** 能点的范围：左、上、宽、高，都从元件位置算起。字和图形之间的空隙也能点到 */
 const HIT = {
   LINE: [-75, -20, 150, 34], TRANSFORMER: [-18, -28, 150, 56], METER: [-90, -12, 180, 24], BREAKER: [-12, -13, 24, 26],
@@ -30,7 +34,7 @@ function Shape({ n, live, end, tie }) {
     return (
       <>
         <Label x={x} y={y - 8} size={13} bold color="#1d2b2a" anchor="middle">{n.name}</Label>
-        <Label x={x} y={y + 8} anchor="middle">{withUnit(live?.voltageKv, 2, 'kV')} · {withUnit(live?.currentA, 1, 'A')}</Label>
+        <Label x={x} y={y + 8} anchor="middle"><Over live={live} metric="VOLTAGE_KV">{withUnit(live?.voltageKv, 2, 'kV')}</Over> · <Over live={live} metric="CURRENT_A">{withUnit(live?.currentA, 1, 'A')}</Over></Label>
       </>
     )
   }
@@ -51,7 +55,7 @@ function Shape({ n, live, end, tie }) {
         <circle cx={x} cy={y - 10} r="16" fill="#fff" stroke={GREEN} strokeWidth="2.2" />
         <circle cx={x} cy={y + 10} r="16" fill="none" stroke={GREEN} strokeWidth="2.2" />
         <Label x={x + 26} y={y - 4} size={12} bold color="#1d2b2a">{n.name}</Label>
-        <Label x={x + 26} y={y + 13}>{withUnit(live?.apparentKva, 1, 'kVA')} · {withUnit(live?.oilTempC, 1, '℃')}</Label>
+        <Label x={x + 26} y={y + 13}><Over live={live} metric="APPARENT_KVA">{withUnit(live?.apparentKva, 1, 'kVA')}</Over> · <Over live={live} metric="OIL_TEMP_C">{withUnit(live?.oilTempC, 1, '℃')}</Over></Label>
       </>
     )
   }
@@ -61,7 +65,7 @@ function Shape({ n, live, end, tie }) {
         <circle cx={x} cy={y} r="11" fill="#fff" stroke={GREEN} strokeWidth="2" />
         <Label x={x} y={y + 4} size={9} color={GREEN} bold anchor="middle">kWh</Label>
         <Label x={x + 16} y={y + 4}>{n.name}</Label>
-        <Label x={x - 18} y={y + 4} size={12} bold color={GREEN} anchor="end">{withUnit(live?.powerKw, 1, 'kW')}</Label>
+        <Label x={x - 18} y={y + 4} size={12} bold color={GREEN} anchor="end"><Over live={live} metric="POWER_KW">{withUnit(live?.powerKw, 1, 'kW')}</Over></Label>
       </>
     )
   }
@@ -74,10 +78,10 @@ function Shape({ n, live, end, tie }) {
       <path d={up ? `M${x - 5} ${y} h10 l-5 -8 z` : `M${x - 5} ${y - 8} h10 l-5 8 z`} fill={live?.powerKw == null ? GRAY : color} />
       {names.map((t, i) => <Label key={t} x={x} y={y + 16 + i * 14} color="#1d2b2a" anchor="middle">{t}</Label>)}
       <Label x={x} y={y + 18 + names.length * 14} size={12} bold color={color} anchor="middle">
-        {n.type === 'STORAGE' ? storageText(live?.powerKw) : withUnit(live?.powerKw, 1, 'kW')}
+        <Over live={live} metric="POWER_KW">{n.type === 'STORAGE' ? storageText(live?.powerKw) : withUnit(live?.powerKw, 1, 'kW')}</Over>
       </Label>
       {n.type === 'STORAGE' && (
-        <Label x={x} y={y + 33 + names.length * 14} anchor="middle">电量 {withUnit(live?.socPct, 1, '%')}</Label>
+        <Label x={x} y={y + 33 + names.length * 14} anchor="middle">电量 <Over live={live} metric="SOC_PCT">{withUnit(live?.socPct, 1, '%')}</Over></Label>
       )}
     </>
   )

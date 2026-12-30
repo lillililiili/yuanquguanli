@@ -49,7 +49,7 @@ test('看摄像机，查记录、复核、导出，刷新还在', async ({ page 
   await page.reload()
   await expect(list.getByRole('cell', { name: '识别正确' })).toBeVisible()
   await list.getByRole('button', { name: '关闭' }).click()
-  await expect(page.locator('.sec-algo', { hasText: '周界入侵' })).toContainText('100.0%')
+  await expect(page.locator('.sec-algo', { hasText: '周界入侵' })).toContainText('复核 1 条，太少先不算')
   expect(errors).toEqual([])
 })
 

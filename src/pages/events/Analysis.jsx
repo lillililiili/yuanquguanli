@@ -6,7 +6,7 @@ import { analyzeEvent } from '../../api/event'
 import { toast } from '../../bus'
 import { dateTime, num } from '../../format'
 import DetectedPhoto from '../security/DetectedPhoto'
-import { reading } from './parts'
+import { placeOf, reading } from './parts'
 
 const RISKS = [['HIGH', '高'], ['MEDIUM', '中'], ['LOW', '低']]
 
@@ -29,12 +29,52 @@ export default function Analysis({ e, act }) {
       {value && (
         <div className="ev-overview">
           <div><span>触发值</span><strong className="num">{value}</strong></div>
+          {e.currentValue != null && <div><span>现在</span><strong className={'num ev-current' + (e.alarmActive ? ' over' : '')}>{reading(e.currentValue, e.unit)}</strong></div>}
           {e.threshold != null && <div><span>阈值</span><strong className="num ev-limit">{reading(e.threshold, e.unit)}</strong></div>}
         </div>
       )}
+      <Signals e={e} />
+      <Impact e={e} />
       <Snapshots items={e.snapshots} />
       {editing ? <AnalysisForm e={e} act={act} onClose={a ? () => setEditing(false) : null} />
         : a ? <Result a={a} /> : <Empty text="没有研判" />}
+    </div>
+  )
+}
+
+/** 每次告警的时间和数值。只有一次时上面已经有了 */
+function Signals({ e }) {
+  if (e.signals.length < 2) return null
+  const more = e.signalCount - e.signals.length
+  return (
+    <details className="ev-signals">
+      <summary>{e.signalCount} 次告警的时间和数值</summary>
+      <table className="tbl">
+        <thead><tr><th>告警时间</th><th>数值</th><th>恢复时间</th></tr></thead>
+        <tbody>
+          {e.signals.map((s, i) => (
+            <tr key={i}>
+              <td className="num">{dateTime(s.occurredAt)}</td>
+              <td className="num">{reading(s.value, s.unit) || '—'}</td>
+              <td className="num">{dateTime(s.recoveredAt)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {more > 0 && <p className="muted">更早的 {more} 次没列出</p>}
+    </details>
+  )
+}
+
+/** 出事的地方现在有多少设备 */
+function Impact({ e }) {
+  const i = e.impact
+  if (!i) return null
+  return (
+    <div className="ev-around">
+      <b><Icon name="MapPin" size={16} />影响范围</b>
+      <span>{placeOf(e)}</span>
+      <span>{i.scopeText} <b className="num">{num(i.deviceCount)}</b> 台设备{i.alarmCount > 0 && `，${num(i.alarmCount)} 台告警`}{i.offlineCount > 0 && `，${num(i.offlineCount)} 台离线`}</span>
     </div>
   )
 }

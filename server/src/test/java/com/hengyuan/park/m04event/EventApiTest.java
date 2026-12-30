@@ -146,6 +146,7 @@ class EventApiTest extends ApiTestBase {
     e = refresh(e);
     assertThat(e.get("statusText").asString()).isEqualTo("待复核");
     assertThat(e.at("/files/0/id").asString()).isEqualTo(photo);
+    assertThat(e.at("/files/0/attachedAt").isNull()).isFalse();
     assertThat(duty.raw("GET", "/files/" + photo, null).statusCode()).isEqualTo(200);
     assertThat(new Client().login("other", PASSWORD).raw("GET", "/files/" + photo, null).statusCode()).isEqualTo(404);
     assertThat(act(duty, e, "review", Map.of("passed", false)).data().at("/fieldErrors/comment").asString()).isEqualTo("请填退回原因");
@@ -387,7 +388,107 @@ class EventApiTest extends ApiTestBase {
     reading("41", t.plusSeconds(100), false);
     reading("41", t.plusSeconds(160), false);
     assertThat(count("events")).isEqualTo(1); // 没归档，并进原来的事件
-    assertThat(refresh(e).get("signalCount").asInt()).isEqualTo(2);
+    e = refresh(e);
+    assertThat(e.get("signalCount").asInt()).isEqualTo(2);
+    assertThat(e.get("signals").size()).isEqualTo(2);
+    assertThat(e.at("/signals/0/value").asInt()).isEqualTo(41);
+    assertThat(e.at("/signals/0/recoveredAt").isNull()).isTrue();
+    assertThat(e.at("/signals/1/recoveredAt").isNull()).isFalse();
+  }
+
+  @Test
+  void 室外也能登记_围栏报警写防区名() throws Exception {
+    Map<String, Object> q = new HashMap<>(Map.of("title", "路灯不亮", "category", "DEVICE", "level", "NORMAL"));
+    assertThat(duty.call("POST", "/events", q, "Idempotency-Key", key()).data().at("/fieldErrors/buildingId").asString()).isEqualTo("请选位置");
+    q.put("outdoorPlace", "停车场");
+    JsonNode e = ok(duty.call("POST", "/events", q, "Idempotency-Key", key()));
+    assertThat(e.get("buildingName").asString()).isEqualTo("停车场");
+    assertThat(e.get("buildingId").isNull()).isTrue();
+    alarms.report(new Signal("PERIMETER", "zone-9", "SECURITY", "URGENT", "东侧围栏报警", "Z09 防区报警", null, null, null, null,
+        OffsetDateTime.now(), "东侧围栏"));
+    assertThat(duty.call("GET", "/events?category=SECURITY", null).data().at("/items/0/buildingName").asString()).isEqualTo("东侧围栏");
+  }
+
+  @Test
+  void 选人时看得到手上几单_打开单据通知就算已读() throws Exception {
+    JsonNode e = dispatched();
+    JsonNode people = ok(duty.call("GET", "/events/people", null));
+    for (JsonNode p : people) {
+      assertThat(p.get("openCount").asInt()).isEqualTo(p.get("id").asLong() == user("worker") ? 1 : 0);
+    }
+    int before = worker.call("GET", "/notifications?unread=true", null).data().get("total").asInt();
+    long order = db.queryForObject("SELECT count(*) FROM notifications WHERE biz_type = 'work_order' AND receiver_id = ?", Long.class, user("worker"));
+    Reply r = worker.call("PUT", "/notifications/read", Map.of("bizType", "work_order", "bizId", e.get("workOrderId").asString()));
+    assertThat(r.data().get("unreadCount").asLong()).isEqualTo(before - order);
+    assertThat(order).isPositive();
+  }
+
+  @Test
+  void 归档时还在超限_先提醒_归档后重新报一条() throws Exception {
+    ok(boss().call("POST", "/event-rules", Map.of("name", "变压器油温高", "category", "DEVICE", "level", "IMPORTANT", "durationSeconds", 60,
+        "enabled", true, "condition", Map.of("pointCode", "TEMP", "operator", "GT", "threshold", 85, "unit", "℃", "deviceId", device)),
+        "Idempotency-Key", key()));
+    OffsetDateTime t = OffsetDateTime.now();
+    reading("97", t.minusMinutes(5), false);
+    reading("97", t.minusMinutes(3), false);
+    JsonNode e = refresh(duty.call("GET", "/events", null).data().at("/items/0"));
+    assertThat(e.get("alarmActive").asBoolean()).isTrue();
+    assertThat(e.get("unit").asString()).isEqualTo("℃");
+    assertThat(e.at("/impact/scopeText").asString()).isIn("同一房间", "同一楼层", "整栋楼");
+    assertThat(e.at("/impact/deviceCount").asInt()).isPositive();
+    ok(act(duty, e, "false-alarm", Map.of("reason", "试验")));
+    reading("97", t.minusSeconds(1), false); // 归档前的读数不算
+    reading("97", t.plusSeconds(30), false); // 归档后还没够 60 秒
+    assertThat(count("events")).isEqualTo(1);
+    reading("97", t.plusSeconds(90), false);
+    reading("97", t.plusSeconds(100), false);
+    assertThat(count("events")).isEqualTo(2);
+    JsonNode again = refresh(duty.call("GET", "/events?scope=OPEN", null).data().at("/items/0"));
+    assertThat(again.get("triggerValue").asInt()).isEqualTo(97);
+    assertThat(again.get("signalCount").asInt()).isEqualTo(1);
+    reading("80", t.plusSeconds(110), false);
+    assertThat(refresh(again).get("alarmActive").asBoolean()).isFalse();
+    assertThat(db.queryForObject("SELECT count(*) FROM alarm_signals WHERE recovered_at IS NULL", Integer.class)).isZero(); // 归档前那条也恢复了
+    ok(act(duty, refresh(again), "false-alarm", Map.of("reason", "试验")));
+    reading("80", t.plusSeconds(300), false);
+    assertThat(count("events")).isEqualTo(2); // 恢复了就不再报
+  }
+
+  @Test
+  void 归档后没够时间就降下来_也算恢复_再超再报() throws Exception {
+    ok(boss().call("POST", "/event-rules", Map.of("name", "变压器油温高", "category", "DEVICE", "level", "IMPORTANT", "durationSeconds", 60,
+        "enabled", true, "condition", Map.of("pointCode", "TEMP", "operator", "GT", "threshold", 85, "unit", "℃", "deviceId", device)),
+        "Idempotency-Key", key()));
+    OffsetDateTime t = OffsetDateTime.now();
+    reading("97", t.minusMinutes(5), false);
+    reading("97", t.minusMinutes(3), false);
+    JsonNode e = refresh(duty.call("GET", "/events", null).data().at("/items/0"));
+    ok(act(duty, e, "false-alarm", Map.of("reason", "试验")));
+    reading("97", t.plusSeconds(30), false);
+    reading("80", t.plusSeconds(40), false);
+    reading("80", t.plusSeconds(400), false);
+    assertThat(db.queryForObject("SELECT count(*) FROM v_point_alarm", Integer.class)).isZero();
+    reading("97", t.plusSeconds(500), false);
+    reading("97", t.plusSeconds(560), false);
+    assertThat(count("events")).isEqualTo(2);
+  }
+
+  @Test
+  void 告警时规则换了测点_原来的不再算告警() throws Exception {
+    Map<String, Object> q = new HashMap<>(Map.of("name", "变压器油温高", "category", "DEVICE", "level", "IMPORTANT", "durationSeconds", 0,
+        "enabled", true, "condition", Map.of("pointCode", "TEMP", "operator", "GT", "threshold", 85, "unit", "℃", "deviceId", device)));
+    JsonNode r = ok(boss().call("POST", "/event-rules", q, "Idempotency-Key", key()));
+    OffsetDateTime t = OffsetDateTime.now();
+    reading("97", t.minusMinutes(3), false);
+    assertThat(count("events")).isEqualTo(1);
+    q.put("version", r.get("version").asInt());
+    q.put("condition", Map.of("pointCode", "OTHER", "operator", "GT", "threshold", 85, "unit", "℃", "deviceId", device));
+    ok(boss().call("PUT", "/event-rules/" + r.get("id").asString(), q));
+    reading("20", t.minusMinutes(2), false);
+    assertThat(db.queryForObject("SELECT count(*) FROM v_point_alarm", Integer.class)).isZero();
+    JsonNode e = refresh(duty.call("GET", "/events", null).data().at("/items/0"));
+    assertThat(e.get("alarmActive").asBoolean()).isFalse();
+    assertThat(e.get("timelines").toString()).contains("告警规则换了测点或设备");
   }
 
   // ———— 列表、统计、推送 ————

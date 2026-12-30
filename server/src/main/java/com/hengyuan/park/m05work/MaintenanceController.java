@@ -28,7 +28,8 @@ class MaintenanceController {
   }
 
   record PlanView(Long id, String name, Long deviceId, String deviceName, String assetNo, String content, int cycleDays,
-      LocalDate nextDueOn, Long defaultAssigneeId, String defaultAssigneeName, boolean enabled) {}
+      LocalDate nextDueOn, Long defaultAssigneeId, String defaultAssigneeName, boolean enabled,
+      /** 保存时到期了、马上派出的工单号。只在保存后返回。 */ String dispatchedOrderNo) {}
 
   record SaveRequest(@NotBlank(message = "请填计划名称") @Size(max = 80, message = "名称最多 80 个字") String name,
       @NotNull(message = "请选设备") Long deviceId,
